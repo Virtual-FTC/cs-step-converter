@@ -18,10 +18,19 @@ public static class Report
         sb.AppendLine($"Game folder: `{folder}`");
         sb.AppendLine();
         sb.AppendLine("## Put it in the game");
+        if (cfg.Target == "offline")
+        {
+            sb.AppendLine("1. Open the offline BioBuzz game (`Play BioBuzz.bat`).");
+            sb.AppendLine("2. Choose the game folder above, connect a gamepad, and drive: left stick moves, right stick turns.");
+            sb.AppendLine("3. To play on the website instead, run `RobotImporter build robot.config.json --target website` first.");
+        }
+        else
+        {
         sb.AppendLine("1. Open https://robotimporter.vrobotsim.online/configpage.html (My Robots on the home page).");
         sb.AppendLine("2. Under **Choose the folder it made**, choose or drop the game folder above. The page should say " +
                       $"*Ready: {check.Wheels} wheels, {check.Megabytes:0.0} MB*.");
         sb.AppendLine("3. Press **Import into the game**, connect a gamepad, and drive: left stick moves, right stick turns.");
+        }
         sb.AppendLine();
         sb.AppendLine("## Robot");
         sb.AppendLine($"- Axes: up = CAD {cfg.UpAxis}, forward = CAD {cfg.ForwardAxis}. The game folder uses the game's own format: STL in mm, joint origins in cm, y up, front = -z, left = -x.");
@@ -75,7 +84,7 @@ public static class Report
         sb.AppendLine($"| {(check.Ok ? "PASS" : "FAIL")} | Website | Folder check (same as configpage.html) | {(check.Ok ? $"Ready: {check.Wheels} wheels, {check.Megabytes:0.0} MB" : string.Join(" ", check.Problems))} |");
         foreach (var w in check.Warnings) sb.AppendLine($"| WARN | Website | Folder check | {w} |");
         sb.AppendLine();
-        var notes = cfg.Notes.Concat(b.Warnings).ToList();
+        var notes = cfg.Notes.Concat(Questions.WebsiteNotes(cfg)).Concat(b.Warnings).ToList();
         if (notes.Count > 0)
         {
             sb.AppendLine("## Notes");

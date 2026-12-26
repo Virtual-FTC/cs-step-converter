@@ -54,12 +54,23 @@ public static class FreeCad
         return candidates.FirstOrDefault(File.Exists);
     }
 
+    /// <summary>The parts from an earlier run on the same STEP file with the same settings, or null.</summary>
+    public static ExtractResult? Cached(string stepPath, string outDir, RobotConfig cfg)
+    {
+        var stampFile = System.IO.Path.Combine(outDir, "extract.stamp");
+        if (!File.Exists(System.IO.Path.Combine(outDir, "parts.json")) || !File.Exists(stampFile)) return null;
+        return File.ReadAllText(stampFile) == Stamp(stepPath, cfg, ReadResource("freecad_extract.py")) ? Load(outDir) : null;
+    }
+
+    static string Stamp(string stepPath, RobotConfig cfg, string script) =>
+        Hash(File.ReadAllBytes(stepPath)) + "|" + cfg.MeshLinearDeflectionMm + "|" + cfg.MeshAngularDeflection + "|" + Hash(System.Text.Encoding.UTF8.GetBytes(script));
+
     /// <summary>Runs the extraction unless the same STEP file was already extracted with the same settings.</summary>
     public static ExtractResult Extract(string stepPath, string outDir, RobotConfig cfg, Action<string> log)
     {
         Directory.CreateDirectory(outDir);
         var script = ReadResource("freecad_extract.py");
-        var stamp = Hash(File.ReadAllBytes(stepPath)) + "|" + cfg.MeshLinearDeflectionMm + "|" + cfg.MeshAngularDeflection + "|" + Hash(System.Text.Encoding.UTF8.GetBytes(script));
+        var stamp = Stamp(stepPath, cfg, script);
         var stampFile = System.IO.Path.Combine(outDir, "extract.stamp");
         var json = System.IO.Path.Combine(outDir, "parts.json");
         if (File.Exists(json) && File.Exists(stampFile) && File.ReadAllText(stampFile) == stamp)
@@ -99,6 +110,14 @@ public static class FreeCad
     {
         var r = Json.Load<ExtractResult>(System.IO.Path.Combine(outDir, "parts.json"));
         r.Folder = outDir;
+        // pollen (2.8 in) or nectar (3.6 in) drawn in the CAD to show where they go: named like one, and as wide as it is tall and deep
+        bool Piece(CadPart p)
+        {
+            var s = p.Box.Size; double lo = Math.Min(s.X, Math.Min(s.Y, s.Z)), hi = Math.Max(s.X, Math.Max(s.Y, s.Z));
+            return System.Text.RegularExpressions.Regex.IsMatch(p.Label, "pollen|nectar", System.Text.RegularExpressions.RegexOptions.IgnoreCase) && lo > 60 && hi < 105 && hi - lo < 4;
+        }
+        r.GamePieces = r.Parts.Where(Piece).Select(p => p.Label).ToList();
+        if (r.GamePieces.Count > 0) r.Parts.RemoveAll(Piece);
         if (r.Parts.Count == 0) throw new InvalidDataException("The STEP file has no solid parts in it (only surfaces or nothing). Export solids from your CAD program.");
         return r;
     }

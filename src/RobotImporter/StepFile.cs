@@ -93,6 +93,19 @@ public sealed class StepFile
         return f;
     }
 
+    /// <summary>Just the part names, without reading the rest: quick even for a very big file.</summary>
+    public static HashSet<string> QuickNames(string path)
+    {
+        var names = new HashSet<string>();
+        foreach (var line in File.ReadLines(path, Encoding.Latin1))
+        {
+            int at = line.IndexOf("PRODUCT(", StringComparison.Ordinal);
+            if (at < 1 || line[at - 1] is not ('=' or ' ')) continue;
+            foreach (Match m in Regex.Matches(line[at..], "'((?:[^']|'')*)'")) names.Add(m.Groups[1].Value);
+        }
+        return names;
+    }
+
     /// <summary>Top-level product name, a good default robot name.</summary>
     public string RootName()
     {

@@ -13,6 +13,7 @@ public static class Program
           RobotImporter init  <robot.step>          Read the STEP file and write robot.config.json (no game folder yet).
           RobotImporter build <robot.config.json>   Build and test the game folder from an edited config.
           RobotImporter check <game folder>         Run the website's folder checks on a game folder.
+          RobotImporter holdpath <game folder>      Make held pieces sit inside the robot, for a folder from any importer.
           RobotImporter inspect <robot.step>        Show the STEP file's parts and assemblies (no FreeCAD needed).
           RobotImporter selftest                    Build and test a made-up mecanum robot (no FreeCAD needed).
 
@@ -20,6 +21,31 @@ public static class Program
           --name "Robot Name"     name shown in the game (default: the STEP file's top assembly)
           --out <folder>          where to put the work folder (default: next to the STEP file)
           --freecad <path>        FreeCADCmd(.exe) to use (default: searched for; or set FREECAD_CMD)
+
+        Answers (it asks these questions before it starts, unless one of them or --yes is given):
+          --target website|offline  where you'll play it. website: one shooter that shoots one way, and no turning turret,
+                                  because the website's game can't do more yet. offline: everything (the default for flags)
+          --website-shoot <side>  front, back, left or right: which way it shoots on the website
+          --shooter single|dual   one shooter for pollen only, or a second one for nectar (default single)
+          --flipbar yes|no        a flip-down bar for knocking pollen off the flower (offline game: N key or Back/View button)
+          --flipbar-parts "a;b"   the arms that swing down, by name, with ; between them
+          --flipbar-degrees <deg> how far it swings down
+          --blocker yes|no        a blocker device that slides up (offline game: B key or right trigger; default no)
+          --blocker-parts "a;b"   the parts that slide up, by name, with ; between them
+          --blocker-travel <in>   how far it slides up, in inches
+          --front <axis>          the CAD axis the robot's front points along: +X -X +Y -Y +Z -Z
+          --intake <side>         front, back, left, right or none (--pickup is the same)
+          --shooter-kind <kind>   flywheel, catapult or none (default flywheel)
+          --turret <range>        none, 360, degrees in all such as 180, or from..to such as -90..45 (0 = front, + = left)
+          --shoot <side>          front, back, left, right, turret or none: which way a fixed shooter points
+          --wheels mecanum|plain  the drive wheels
+          --turret-aim <how>      auto: the turret turns and aims in the game (default). front: it shoots one fixed way.
+                                  game: the older way, for a game that aims turrets by itself
+          --turret-parts "a;b"    the parts or assemblies that turn with the turret, by name, with ; between them
+          --turret-faces <side>   front, back, left or right: the way the turret faces in the CAD, if I can't tell
+          --shooter-parts "a;b"   the shooter's parts, when their names don't say so
+          --yes                   ask nothing: use the saved answers or the guesses
+          --ask                   ask even when the answers are piped in from a file or program
 
         Needs FreeCAD 0.21 or newer to read STEP geometry: https://www.freecad.org/downloads.php
         """;
@@ -41,16 +67,18 @@ public static class Program
         var pos = new List<string>();
         for (int i = 0; i < args.Length; i++)
         {
-            if (args[i].StartsWith("--") && i + 1 < args.Length) opts[args[i][2..]] = args[++i];
+            if (args[i] is "--yes" or "--ask") opts[args[i][2..]] = "";
+            else if (args[i].StartsWith("--") && i + 1 < args.Length) opts[args[i][2..]] = args[++i];
             else if (args[i] is "-h" or "--help" or "/?") { Console.WriteLine(Usage); return 0; }
             else pos.Add(args[i]);
         }
         if (pos.Count == 0) { Console.WriteLine(Usage); return 0; }
         string cmd = pos[0].ToLowerInvariant();
-        if (cmd is "init" or "build" or "check" or "inspect" or "run") { if (pos.Count < 2) { Console.WriteLine(Usage); return 1; } }
+        if (cmd is "init" or "build" or "check" or "inspect" or "holdpath" or "run") { if (pos.Count < 2) { Console.WriteLine(Usage); return 1; } }
         else if (cmd == "selftest") return SelfTest.Run();
         else { pos.Insert(0, "run"); cmd = "run"; }
 
+        Questions.CheckFlags(opts);
         string target = pos[1];
         switch (cmd)
         {
@@ -68,19 +96,33 @@ public static class Program
                 PrintCheck(r);
                 return r.Ok ? 0 : 2;
             }
+            case "holdpath":
+            {
+                Console.WriteLine(HoldPath.AddTo(target));
+                var r = GameFolder.Check(target);
+                PrintCheck(r);
+                return r.Ok ? 0 : 2;
+            }
             case "init":
             {
                 var (cfg, path) = Init(target, opts, overwrite: true);
+                PickParts(cfg, path, FreeCad.Extract(cfg.StepFile, Path.Combine(Path.GetDirectoryName(path)!, "extracted"), cfg, _ => { }), opts);
                 Console.WriteLine($"Wrote {path}. Look it over, then run: RobotImporter build \"{path}\"");
                 return 0;
             }
             case "build":
+                if (Questions.AnyFlag(opts)) UpdateSaved(target, opts);
                 return Build(target, opts);
             default: // run
             {
                 var work = WorkFolder(target, opts);
                 var cfgPath = Path.Combine(work, "robot.config.json");
-                if (File.Exists(cfgPath)) Console.WriteLine($"Using the existing {cfgPath} (delete it to start over).");
+                if (File.Exists(cfgPath))
+                {
+                    Console.WriteLine($"Using the existing {cfgPath} (delete it to start over).");
+                    if (Questions.Interactive(opts)) Questions.Ask(opts, Console.In, Questions.Saved(Json.Load<RobotConfig>(cfgPath)), saved: true);
+                    if (Questions.AnyFlag(opts)) UpdateSaved(cfgPath, opts);
+                }
                 else Init(target, opts, overwrite: false);
                 return Build(cfgPath, opts);
             }
@@ -95,19 +137,57 @@ public static class Program
         return dir;
     }
 
+    /// <summary>Puts new answers in a saved config. Another front means finding the wheels and joints again, so the old config is kept beside the new one.</summary>
+    static void UpdateSaved(string cfgPath, Dictionary<string, string> opts)
+    {
+        var cfg = Json.Load<RobotConfig>(cfgPath);
+        cfg = Questions.Apply(cfg, opts, front =>
+        {
+            var work = Path.GetDirectoryName(Path.GetFullPath(cfgPath))!;
+            var keep = Path.Combine(work, $"robot.config.before-{DateTime.Now:yyyyMMdd-HHmmss}.json");
+            File.Copy(cfgPath, keep, true);
+            Console.WriteLine($"The front changed, so I'm finding the wheels and joints again. Your old settings are in {keep}.");
+            if (opts.TryGetValue("freecad", out var fc)) cfg.FreecadPath = fc;
+            var cad = FreeCad.Extract(cfg.StepFile, Path.Combine(work, "extracted"), cfg, Console.WriteLine);
+            var fresh = new Analyzer(cad, Console.WriteLine).MakeConfig(cfg.StepFile, cfg.RobotName, cfg.OutputFolder, front);
+            fresh.FreecadPath = cfg.FreecadPath;
+            var (was, now) = (cfg.Mechanisms, fresh.Mechanisms); // the answers that don't depend on the front
+            (now.Shooters, now.ShooterKind, now.FlipBar, now.FlipBarGroups, now.FlipBarPivotMm, now.FlipBarSide, now.FlipBarDegrees, now.Blocker, now.BlockerGroups, now.BlockerTravelMm, now.Distance, now.Holds, now.NectarHolds, now.TurretAim) =
+                (was.Shooters, was.ShooterKind, was.FlipBar, was.FlipBarGroups, was.FlipBarPivotMm, was.FlipBarSide, was.FlipBarDegrees, was.Blocker, was.BlockerGroups, was.BlockerTravelMm, was.Distance, was.Holds, was.NectarHolds, was.TurretAim);
+            if (cfg.Drive.Wheels.Count > 0) // what kind of wheels it has doesn't depend on the front either
+            {
+                bool mecanum = cfg.Drive.Wheels.All(w => w.Mecanum);
+                foreach (var w in fresh.Drive.Wheels) w.SetKind(mecanum);
+                fresh.Drive.Type = cfg.Drive.Type;
+            }
+            if (was.Shoot is Mechanisms.Turret or "none") (now.Shoot, now.Turret) = (was.Shoot, was.Turret);
+            return fresh;
+        });
+        Json.Save(cfgPath, cfg);
+        Console.WriteLine(cfg.Notes[^1]);
+    }
+
     static (RobotConfig, string) Init(string step, Dictionary<string, string> opts, bool overwrite)
     {
         if (!File.Exists(step)) throw new FileNotFoundException("No such file: " + step);
+        var work = WorkFolder(step, opts);
+        if (Questions.Interactive(opts)) // before the slow part
+        {
+            Console.WriteLine("Taking a quick look at your CAD file…");
+            var ready = FreeCad.Cached(step, Path.Combine(work, "extracted"), new RobotConfig());
+            Questions.Ask(opts, Console.In, Questions.FromNames(ready == null ? StepFile.QuickNames(step) : Array.Empty<string>()),
+                analyze: ready == null ? null : front => new Analyzer(ready, _ => { }).MakeConfig(step, "robot", work, front));
+        }
         var info = StepFile.Read(step);
         Console.WriteLine($"STEP file: {info.SolidCount} solids, {info.ProductNames.Count} parts/assemblies, units {info.LengthUnit}, from {(info.OriginatingSystem == "" ? "unknown CAD" : info.OriginatingSystem)}");
         if (info.SolidCount == 0) Console.WriteLine("WARNING: the STEP file has no solid bodies listed; FreeCAD may find only surfaces.");
-        var work = WorkFolder(step, opts);
         var seed = new RobotConfig();
         if (opts.TryGetValue("freecad", out var fc)) seed.FreecadPath = fc;
         var cad = FreeCad.Extract(step, Path.Combine(work, "extracted"), seed, Console.WriteLine);
         var analyzer = new Analyzer(cad, Console.WriteLine);
         var name = opts.TryGetValue("name", out var n) ? n : info.RootName();
         var cfg = analyzer.MakeConfig(step, GameFolder.CleanName(name), work);
+        cfg = Questions.Apply(cfg, opts, front => new Analyzer(cad, Console.WriteLine).MakeConfig(step, GameFolder.CleanName(name), work, front));
         cfg.FreecadPath = seed.FreecadPath;
         var path = Path.Combine(work, "robot.config.json");
         Json.Save(path, cfg);
@@ -116,6 +196,11 @@ public static class Program
         foreach (var note in cfg.Notes) Console.WriteLine("  * " + note);
         Console.WriteLine("Config: " + path);
         return (cfg, path);
+    }
+
+    static void PickParts(RobotConfig cfg, string cfgPath, ExtractResult cad, Dictionary<string, string> opts)
+    {
+        if (new PartPicker(cfg, cad).Run(opts, Console.In)) Json.Save(cfgPath, cfg);
     }
 
     static int Build(string cfgPath, Dictionary<string, string> opts)
@@ -127,6 +212,18 @@ public static class Program
         if (string.IsNullOrWhiteSpace(cfg.OutputFolder)) cfg.OutputFolder = work;
         var cad = FreeCad.Extract(cfg.StepFile, Path.Combine(work, "extracted"), cfg, Console.WriteLine);
 
+        if (cfg.Mechanisms.Shoot == Mechanisms.Turret && cfg.Mechanisms.TurretGroups.Count == 0 && cfg.Mechanisms.TurretPivotMm == null)
+        {
+            // saved by a version from before turrets could turn
+            var found = new Analyzer(cad, _ => { }).MakeConfig(cfg.StepFile, cfg.RobotName, cfg.OutputFolder, cfg.ForwardAxis).Mechanisms;
+            if (found.TurretPivotMm != null)
+            {
+                (cfg.Mechanisms.TurretGroups, cfg.Mechanisms.TurretPivotMm, cfg.Mechanisms.TurretRestDegrees) = (found.TurretGroups, found.TurretPivotMm, found.TurretRestDegrees);
+                if (cfg.Mechanisms.TurretAim == "front") cfg.Mechanisms.TurretAim = "auto";
+                Console.WriteLine($"This robot's settings are from before turrets could turn. I found its turret: {found.TurretGroups[0]}.");
+            }
+        }
+        PickParts(cfg, cfgPath, cad, opts);
         Console.WriteLine("Building links and joints…");
         var b = new Builder(cfg, cad, Console.WriteLine);
         b.Build();
@@ -143,10 +240,15 @@ public static class Program
         PrintCheck(check);
         int fails = t.Results.Count(r => r.Verdict == Verdict.Fail) + check.Problems.Count;
         Console.WriteLine();
+        var notes = Questions.WebsiteNotes(cfg);
+        foreach (var n1 in notes) Console.WriteLine(n1);
+        if (notes.Count > 0) Console.WriteLine();
         Console.WriteLine($"Game folder: {folder}");
         Console.WriteLine($"Report:      {report}");
         Console.WriteLine(fails == 0
-            ? "All tests passed. Open https://robotimporter.vrobotsim.online/configpage.html, choose the game folder, press Import, and drive it with a gamepad."
+            ? cfg.Target == "offline"
+                ? "All tests passed. Open the offline BioBuzz game (Play BioBuzz.bat), choose the game folder, and drive it with a gamepad."
+                : "All tests passed. Open https://robotimporter.vrobotsim.online/configpage.html, choose the game folder, press Import, and drive it with a gamepad."
             : $"{fails} test(s) failed: see the report, fix robot.config.json, and run build again.");
         return fails == 0 ? 0 : 2;
     }

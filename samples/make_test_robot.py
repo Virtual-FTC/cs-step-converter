@@ -38,7 +38,7 @@ for tag, (sx, sy) in corners.items():
     w = part(f"Mecanum_Wheel_96mm_{tag}", robot)
     cx = sx * 235
     feat(f"Hub_{tag}", Part.makeCylinder(30, 50, Vector(cx - 25, sy * 150, R_WHEEL_AXLE_Z), Vector(1, 0, 0)), w)
-    hand = 1 if tag in ("FL", "BR") else -1
+    hand = -1 if tag in ("FL", "BR") else 1  # seen from above, the top rollers point to the middle of the robot
     for i in range(10):
         a = 2 * math.pi * i / 10
         radial = Vector(0, math.cos(a), math.sin(a))

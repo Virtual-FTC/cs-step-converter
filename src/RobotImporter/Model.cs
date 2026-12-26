@@ -11,6 +11,8 @@ public sealed class ExtractResult
     public string FreecadVersion { get; set; } = "";
     public List<CadPart> Parts { get; set; } = new();
     [JsonIgnore] public string Folder = "";
+    /// <summary>Names of pollen and nectar that were drawn in the CAD file. They are not part of the robot, so they were taken out of Parts.</summary>
+    [JsonIgnore] public List<string> GamePieces = new();
 }
 
 public sealed class CadPart
@@ -65,6 +67,11 @@ public sealed class RobotConfig
     public string UpAxis { get; set; } = "auto";
     public string ForwardAxis { get; set; } = "auto";
     public double RobotMassKg { get; set; } = 12;
+    /// <summary>Where the robot will be played: website (robotimporter.vrobotsim.online), offline (the BioBuzz game on a computer), or empty when nobody said, which builds the same as offline.</summary>
+    public string Target { get; set; } = "";
+    [JsonIgnore] public bool ForWebsite => string.Equals(Target, "website", StringComparison.OrdinalIgnoreCase);
+    /// <summary>What to build. The website's older game can't turn turrets or use a dual shooter, so there it is one shooter that shoots one way. The settings themselves keep what the robot really has, for the offline game.</summary>
+    public MechanismsConfig ForGame() => ForWebsite ? Mechanisms.ForWebsite() : Mechanisms;
     public DriveConfig Drive { get; set; } = new();
     public MechanismsConfig Mechanisms { get; set; } = new();
     public List<LinkConfig> Links { get; set; } = new();
@@ -75,15 +82,64 @@ public sealed class RobotConfig
 /// <summary>Picking up and shooting game pieces. The game does both with invisible boxes (&lt;collider&gt; tags) run by motors 4 and 5.</summary>
 public sealed class MechanismsConfig
 {
-    public string _help { get; set; } = "pickup: front, back, left, right or none. shoot: front, back, left, right, turret or none. distance: near, medium or far from the raised bin. In the game, R/F run the intake and V/C the shooter.";
+    public string _help { get; set; } = "pickup: front, back, left, right or none. shoot: front, back, left, right, turret or none. shooterKind: flywheel or catapult. turret: none, 360, or from..to in degrees (0 = front, + = left). distance: near, medium or far from the raised bin. holds: 4 at most. In the game, R/F run the intake and V/C the shooter.";
     /// <summary>Side of the robot that picks up: front, back, left, right, or none.</summary>
     public string Pickup { get; set; } = "front";
     /// <summary>Where it shoots: front, back, left, right, turret (aims at the closer bin by itself) or none.</summary>
     public string Shoot { get; set; } = "none";
+    /// <summary>single: one shooter, pollen only. dual: a second shooter for nectar (motor 6, T / G keys).</summary>
+    public string Shooters { get; set; } = "single";
+    /// <summary>flywheel, or catapult: the same shot in a higher arc, still one piece at a time.</summary>
+    public string ShooterKind { get; set; } = "flywheel";
+    /// <summary>How far a turret turns: none, 360, or from..to in degrees (0 = the robot's front, + = left).</summary>
+    public string Turret { get; set; } = "none";
+    /// <summary>auto: the turret turns and aims in the game on this computer; a game that can't turn it (the website's, for now) shoots one fixed way. front: always one fixed way. game: the older way of leaving the aiming to a game; elsewhere that shot goes straight up.</summary>
+    public string TurretAim { get; set; } = "auto";
+    /// <summary>Which way it shoots on the website: front, back, left or right. auto: the side a fixed shooter points, or for a turret the front (or the side nearest the middle of its range).</summary>
+    public string WebsiteShoot { get; set; } = "auto";
+
+    public MechanismsConfig ForWebsite()
+    {
+        var m = (MechanismsConfig)MemberwiseClone();
+        m.Shooters = "single";
+        m.Turret = "none";
+        m.Blocker = m.FlipBar = false; // its game can't move them
+        if (Shoot != "none") m.Shoot = RobotImporter.Mechanisms.Sides.Contains(WebsiteShoot) ? WebsiteShoot : RobotImporter.Mechanisms.OneWay(this);
+        return m;
+    }
+    /// <summary>Assembly paths of the parts that turn with the turret. Found from the names.</summary>
+    public List<string> TurretGroups { get; set; } = new();
+    /// <summary>A point on the line the turret turns about, in the CAD's axes. Found from its biggest upright round parts.</summary>
+    public double[]? TurretPivotMm { get; set; }
+    /// <summary>The way the turret faces in the CAD: degrees, 0 = the robot's front, + = left. Found from its flywheel or camera.</summary>
+    public double TurretRestDegrees { get; set; } = 0;
+    public double TurretDegreesPerSecond { get; set; } = 180;
+    public string _flipBar { get; set; } = "flipBar: does the robot have a flip-down bar at the bottom for knocking pollen off the flower? It swings in the offline BioBuzz game (N key or the Back/View button); on the website it stays folded. flipBarGroups: the parts that swing. flipBarPivotMm: a point on the hinge line. flipBarDegrees: how far it swings towards flipBarSide. The CAD should show it folded up.";
+    public bool FlipBar { get; set; } = false;
+    /// <summary>Assembly paths of the parts that swing. Guessed from the names, then picked by the team.</summary>
+    public List<string> FlipBarGroups { get; set; } = new();
+    /// <summary>A point on the hinge line, in the CAD's axes.</summary>
+    public double[]? FlipBarPivotMm { get; set; }
+    public string FlipBarSide { get; set; } = "front";
+    /// <summary>How far it swings from where the CAD shows it, folded up, until it is down.</summary>
+    public double FlipBarDegrees { get; set; } = 0;
+    public double FlipBarDegreesPerSecond { get; set; } = 270;
+    public string _blocker { get; set; } = "blocker: does the robot have a blocker device that slides up? It slides in the offline BioBuzz game (B key or right trigger); on the website it stays down. blockerGroups: the parts that slide. blockerTravelMm: how far up. The CAD should show it lowered.";
+    public bool Blocker { get; set; } = false;
+    /// <summary>Assembly paths of the parts that slide up. Guessed from the names, then picked by the team.</summary>
+    public List<string> BlockerGroups { get; set; } = new();
+    /// <summary>How far it slides up from where the CAD shows it.</summary>
+    public double BlockerTravelMm { get; set; } = 0;
+    public double BlockerMmPerSecond { get; set; } = 400;
+    /// <summary>Dual shooter with two lanes side by side: the middle of each one's flywheel in the CAD's axes, and its radius. null: both shoot from the robot's middle.</summary>
+    public double[]? PollenFlywheelMm { get; set; }
+    public double[]? NectarFlywheelMm { get; set; }
     /// <summary>near, medium or far: how far from the raised bin the shot is aimed for.</summary>
     public string Distance { get; set; } = "medium";
-    /// <summary>How many pieces it holds at once (the built-in robots hold 4).</summary>
+    /// <summary>How many pieces it holds at once, nectar included. The rule is 4 at most.</summary>
     public int Holds { get; set; } = 4;
+    /// <summary>How many of those are nectar on a dual-shooter robot, in a game that can't mix them freely. The rest are pollen.</summary>
+    public int NectarHolds { get; set; } = 1;
     /// <summary>Parts the importer took for the intake and the shooter (for your information).</summary>
     public List<string> IntakeParts { get; set; } = new();
     public List<string> ShooterParts { get; set; } = new();
@@ -122,11 +178,18 @@ public sealed class WheelConfig
     public bool Mecanum { get; set; } = true;
     /// <summary>Roller direction seen from above: "left" or "right" handed, or "unknown".</summary>
     public string RollerHand { get; set; } = "unknown";
-    /// <summary>Value of the type attribute on the &lt;wheel&gt; tag: "2:0" is the game's mecanum wheel. Never empty.</summary>
+    /// <summary>Value of the type attribute on the &lt;wheel&gt; tag: "2:0" is the game's mecanum wheel, "0:0" its plain wheel. Never empty.</summary>
     public string GameWheelType { get; set; } = "2:0";
     public string MotorGroup { get; set; } = "";
     public string MotorCoupling { get; set; } = "unknown";
     public bool ReverseMotor { get; set; } = false;
+
+    public void SetKind(bool mecanum)
+    {
+        Mecanum = mecanum;
+        GameWheelType = mecanum ? "2:0" : "0:0";
+        if (!mecanum) RollerHand = "none"; else if (RollerHand == "none") RollerHand = "unknown";
+    }
 }
 
 public sealed class LinkConfig

@@ -21,6 +21,8 @@ public sealed class Analyzer
     static readonly Regex MecanumName = new(@"mecanum|roller", RegexOptions.IgnoreCase);
     static readonly Regex MotorName = new(@"motor|5202|5203|5204|yellow ?jacket|hd ?hex|core ?hex|ultra ?planetary|neverest|rev-41-|am-?\d{4}|gearmotor", RegexOptions.IgnoreCase);
     static readonly Regex MechanismName = new(@"arm|lift|slide|claw|intake|wrist|elbow|shoulder|pivot|turret|flip|bucket|grip|outtake|linkage|hinge|elevator|extension|viper|cascade|deposit|scoring", RegexOptions.IgnoreCase);
+    static readonly Regex SpinName = new(@"roller|spinner|brush|flywheel", RegexOptions.IgnoreCase);
+    static readonly Regex SwingName = new(@"arm|lift|slide|claw|wrist|elbow|shoulder|pivot|turret|flip|bucket|grip|linkage|hinge|elevator|extension", RegexOptions.IgnoreCase);
     static readonly Regex SlideName = new(@"slide|lift|elevator|viper|cascade|extension|linear", RegexOptions.IgnoreCase);
 
     public Analyzer(ExtractResult cad, Action<string> log) { this.cad = cad; this.log = log; }
@@ -104,6 +106,9 @@ public sealed class Analyzer
         };
     }
 
+    /// <summary>Named like something that swings or slides. An "intake roller" isn't: it spins on its shaft, and its frame would hit the robot if it swung.</summary>
+    public static bool IsDrivenJoint(string name) => MechanismName.IsMatch(name) && (!SpinName.IsMatch(name) || SwingName.IsMatch(name));
+
     /// <summary>Largest number of parts with nearly the same volume (rollers).</summary>
     static int CountSimilar(List<CadPart> parts)
     {
@@ -183,7 +188,10 @@ public sealed class Analyzer
             double floor = Lowest(all, up);
             var onFloor = cands.Where(c => Math.Abs(Basis(c.AxisIndex).Dot(up)) < 0.1 &&
                                            Math.Abs(Lowest(BoxOf(c.Parts), up) - floor) < Math.Max(3, c.Radius * 0.15)).ToList();
-            double score = onFloor.Count * 10 + onFloor.Sum(c => c.Score) + (up == Vec3.UnitZ ? 0.5 : up == Vec3.UnitY ? 0.3 : 0);
+            // a drive is up to four wheels of one size on parallel axles; other round parts at that height don't count
+            var set = onFloor.Select(c => onFloor.Where(o => o.AxisIndex == c.AxisIndex && Math.Abs(o.Radius - c.Radius) / c.Radius < 0.12)
+                .OrderByDescending(o => o.Score).Take(4).ToList()).OrderByDescending(s => s.Count).ThenByDescending(s => s.Sum(o => o.Score)).FirstOrDefault() ?? new();
+            double score = set.Count * 10 + set.Sum(c => c.Score) + (up == Vec3.UnitZ ? 0.5 : up == Vec3.UnitY ? 0.3 : 0);
             if (onFloor.Count >= 1 && score > bestScore) { bestScore = score; bestUp = up; bestFloor = onFloor; }
         }
         frame.Up = bestUp;
@@ -272,15 +280,28 @@ public sealed class Analyzer
 
     // ------------------------------------------------------------------ motors
 
+    static readonly Regex MotorHolder = new(@"plate|mount|bracket|holder|stand-?off|pulley|sprocket|cover|guard|spacer|clamp|adapt|screw|bolt|wire|cable|controller", RegexOptions.IgnoreCase);
+
     public sealed class MotorGuess { public string Node = ""; public List<CadPart> Parts = new(); public Vec3 AxisPoint; public Vec3 Axis; public double Radius; }
 
     public List<MotorGuess> FindMotors(Vec3 axle)
     {
         var nodes = Nodes();
         var named = nodes.Where(n => MotorName.IsMatch(n.Key.Split('/').Last())).Select(n => n.Key).ToList();
-        named = named.Where(n => !named.Any(o => o != n && n.StartsWith(o + "/", StringComparison.Ordinal))).ToList();
+        // "motor plate assembly" with two motors on it is not a motor: look inside. A motor's own parts (can, gearbox) stay together.
+        List<string> Outer(IEnumerable<string> of) { var l = of.ToList(); return l.Where(n => !l.Any(o => o != n && n.StartsWith(o + "/", StringComparison.Ordinal))).ToList(); }
+        IEnumerable<string> Single(string n)
+        {
+            var inner = Outer(named.Where(o => o.StartsWith(n + "/", StringComparison.Ordinal))).SelectMany(Single).ToList();
+            bool holder = MotorHolder.IsMatch(n.Split('/').Last());
+            if (inner.Count == 0) return holder ? inner : new() { n };
+            if (holder) return inner;
+            var lines = inner.Select(i => MotorFrom(i, nodes[i], axle)!).ToList();
+            bool several = lines.Any(a => lines.Any(b => Math.Abs(a.Axis.Dot(b.Axis)) > 0.99 && BoxOf(a.Parts).Center.DistanceToLine(b.AxisPoint, b.Axis) > 30));
+            return several ? inner : new() { n };
+        }
         var motors = new List<MotorGuess>();
-        foreach (var n in named)
+        foreach (var n in Outer(named).SelectMany(Single))
         {
             var m = MotorFrom(n, nodes[n], axle);
             if (m != null) motors.Add(m);
@@ -375,6 +396,55 @@ public sealed class Analyzer
     static readonly Regex IntakeName = new(@"intake|collector|sweeper|scoop|claw|grip|gripper|pincher|roller ?bar|spinner|brush", RegexOptions.IgnoreCase);
     static readonly Regex ShooterName = new(@"shoot|launch|flywheel|catapult|cannon|turret|outtake|hood|kicker", RegexOptions.IgnoreCase);
 
+    /// <summary>A path without the name of the whole robot, which every part has: "dual-shooter robot" doesn't make every part a shooter.</summary>
+    string Local(string path)
+    {
+        root ??= cad.Parts.Count > 1 && cad.Parts.All(p => p.Path.Count > 0 && p.Path[0] == cad.Parts[0].Path[0]) ? cad.Parts[0].Path[0] + "/" : "";
+        return path.StartsWith(root, StringComparison.Ordinal) ? path[root.Length..] : path;
+    }
+    string? root;
+
+    static readonly Regex BlockerName = new(@"blocker|shield", RegexOptions.IgnoreCase);
+    static readonly Regex RiserName = new(@"slide|stage|carriage|elevator|lift", RegexOptions.IgnoreCase);
+    static readonly Regex StaysPut = new(@"guide|servo|motor|pinion|gear|upright|rail|bearing|pulley|belt|screw|bolt|nut|spacer|hub|battery|shaft|tube", RegexOptions.IgnoreCase);
+
+    /// <summary>
+    /// The parts that could slide up as a blocker: named like one, or tall slides and what sits on their upper half. How far they go
+    /// up: until the bottom of the slides reaches the lowest guide that holds them. The CAD is taken to show it lowered.
+    /// </summary>
+    public (List<string> groups, double travelMm) FindBlocker(RobotFrame frame, HashSet<CadPart> wheelParts)
+    {
+        Box3 In(CadPart p) { var b = Box3.None; b.Add(frame.ToRobot(p.Box.Min)); b.Add(frame.ToRobot(p.Box.Max)); return b; }
+        var box = cad.Parts.Where(p => !wheelParts.Contains(p)).ToDictionary(p => p, In);
+        bool Touch(CadPart a, CadPart b, double gap = 1.5) => Enumerable.Range(0, 3).All(i => box[a].Min[i] <= box[b].Max[i] + gap && box[b].Min[i] <= box[a].Max[i] + gap);
+        var risers = box.Keys.Where(p => RiserName.IsMatch(p.Label) && !StaysPut.IsMatch(p.Label) && box[p].Size.Z >= 150 && box[p].Size.Z > 3 * Math.Max(box[p].Size.X, box[p].Size.Y)).ToList();
+        var named = box.Keys.Where(p => BlockerName.IsMatch(Local(p.FullPath)) && !StaysPut.IsMatch(p.Label)).ToList();
+        if (named.Count > 0) risers = risers.Where(r => named.Any(n => Touch(r, n))).ToList();
+        var moves = named.Concat(risers).Distinct().ToList();
+        if (moves.Count == 0) return (new(), 0);
+        if (named.Count == 0)
+        {
+            double half = risers.Max(r => (box[r].Min.Z + box[r].Max.Z) / 2);
+            for (int i = 0; i < moves.Count; i++)
+                moves.AddRange(box.Keys.Where(p => !moves.Contains(p) && !StaysPut.IsMatch(p.Label) && box[p].Min.Z > half && Touch(p, moves[i])).ToList());
+        }
+        double travel = 0;
+        var guides = box.Keys.Where(p => Regex.IsMatch(p.Label, "guide|bearing", RegexOptions.IgnoreCase) && risers.Any(r => Touch(p, r, 2))).ToList();
+        if (guides.Count > 0) travel = guides.Min(g => box[g].Min.Z) - risers.Min(r => box[r].Min.Z);
+        return (moves.Select(p => p.FullPath).Distinct().ToList(), Math.Round(travel >= 50 ? travel : UsualTravel(moves)));
+    }
+
+    /// <summary>The flip-down bar, from the names of its parts. Side: where the intake is, as far as that is known.</summary>
+    public void FindBar(MechanismsConfig m, RobotFrame frame, HashSet<CadPart> wheelParts) =>
+        FlipBar.Fill(m, frame, cad, wheelParts, FlipBar.ByName(cad.Parts.Where(p => !wheelParts.Contains(p)), p => Local(p.FullPath)));
+
+    /// <summary>With no guides to go by: 70% of its tallest part, or 200 mm for something flat.</summary>
+    public static double UsualTravel(IEnumerable<CadPart> moves, int up = 2)
+    {
+        double tall = moves.Select(p => p.Box.Size[up]).DefaultIfEmpty(0).Max();
+        return Math.Round(tall >= 150 ? Math.Min(600, tall * 0.7) : 200);
+    }
+
     /// <summary>Which side picks up and which way it shoots, from the names and places of the parts. With no intake found, the front picks up.</summary>
     void DetectMechanisms(RobotConfig cfg, RobotFrame frame, List<CadPart> wheelParts)
     {
@@ -386,38 +456,106 @@ public sealed class Analyzer
         Vec3 lo = frame.ToRobot(rb.Min), hi = frame.ToRobot(rb.Max);
         double halfF = Math.Max(1, Math.Abs(hi.X - lo.X) / 2), halfL = Math.Max(1, Math.Abs(hi.Y - lo.Y) / 2);
         var mid = (lo + hi) / 2;
+        if (cad.Parts.Any(p => Regex.IsMatch(p.FullPath, DualName, RegexOptions.IgnoreCase))) m.Shooters = "dual";
+        if (all.Any(p => Regex.IsMatch(p.FullPath, "blocker", RegexOptions.IgnoreCase))) m.Blocker = true;
+        (m.BlockerGroups, m.BlockerTravelMm) = FindBlocker(frame, wheelSet);
+        FindBar(m, frame, wheelSet);
+        m.FlipBar = m.FlipBarGroups.Count > 0;
+        // two flywheels side by side: the wider one is for nectar, which is bigger
+        var fly = all.Where(p => Regex.IsMatch(p.Label, "fly ?wheel", RegexOptions.IgnoreCase))
+            .Select(p => (at: frame.ToRobot(p.Box.Center).Y - mid.Y, wide: Math.Abs(frame.DirToRobot(p.Box.Size).Y), flywheel: p.Center.ToArray(1).Append(Math.Round(Math.Abs(frame.DirToRobot(p.Box.Size).Z) / 2, 1)).ToArray())).ToList();
+        if (fly.Count == 2 && fly.All(f => Math.Abs(f.at) > 20) && fly[0].at * fly[1].at < 0 && Math.Abs(fly[0].wide - fly[1].wide) > 3)
+        {
+            var (nectar, pollen) = fly[0].wide > fly[1].wide ? (fly[0], fly[1]) : (fly[1], fly[0]);
+            (m.PollenFlywheelMm, m.NectarFlywheelMm) = (pollen.flywheel, nectar.flywheel);
+        }
+        if (cad.GamePieces.Count > 0) Findings.Add($"Left out {cad.GamePieces.Count} game piece(s) drawn in the CAD, because they aren't part of the robot: {string.Join(", ", cad.GamePieces)}.");
         // the side a group of parts sits on, or null when it is in the middle of the robot
         string? SideOf(List<CadPart> ps)
         {
-            var c = frame.ToRobot(BoxOf(ps).Center) - mid;
+            // the middle one of the parts' places, so one odd part elsewhere doesn't count
+            double Middle(Func<Vec3, double> along) { var v = ps.Select(p => along(frame.ToRobot(p.Box.Center) - mid)).OrderBy(x => x).ToList(); return v[v.Count / 2]; }
+            var c = new Vec3(Middle(v => v.X), Middle(v => v.Y), 0);
             double f = c.X / halfF, l = c.Y / halfL;
             if (Math.Max(Math.Abs(f), Math.Abs(l)) < 0.25) return null;
             return Math.Abs(f) >= Math.Abs(l) ? (f > 0 ? "front" : "back") : (l > 0 ? "left" : "right");
         }
-        var intake = all.Where(p => IntakeName.IsMatch(p.FullPath) && !ShooterName.IsMatch(p.FullPath)).ToList();
-        var shooter = all.Where(p => ShooterName.IsMatch(p.FullPath)).ToList();
+        var intake = all.Where(p => IntakeName.IsMatch(Local(p.FullPath)) && !ShooterName.IsMatch(Local(p.FullPath))).ToList();
+        var shooter = all.Where(p => ShooterName.IsMatch(Local(p.FullPath))).ToList();
         m.IntakeParts = intake.Select(p => p.FullPath).Distinct().Take(20).ToList();
         m.ShooterParts = shooter.Select(p => p.FullPath).Distinct().Take(20).ToList();
-        m.Pickup = intake.Count > 0 ? SideOf(intake) ?? "front" : "front";
-        Findings.Add(intake.Count > 0
+        var intakeSide = intake.Count > 0 ? SideOf(intake) : null;
+        m.Pickup = intakeSide ?? "front";
+        Findings.Add(intake.Count > 0 && intakeSide == null
+            ? "Intake: the parts named like an intake sit in the middle of the robot, so I used the front. Change mechanisms.pickup in the config if that's wrong."
+            : intake.Count > 0
             ? $"Intake: {intake.Count} part(s) named like an intake sit at the robot's {m.Pickup}, so it picks up there."
             : "Intake: no part is named like an intake, so the robot picks up at its front. Change mechanisms.pickup in the config if that's wrong.");
         if (shooter.Count > 0)
         {
-            bool turret = shooter.Any(p => Regex.IsMatch(p.FullPath, "turret", RegexOptions.IgnoreCase));
+            bool turret = shooter.Any(p => Regex.IsMatch(Local(p.FullPath), "turret", RegexOptions.IgnoreCase));
             m.Shoot = turret ? Mechanisms.Turret : SideOf(shooter) ?? "front";
-            Findings.Add($"Shooter: {shooter.Count} part(s) named like a shooter; it shoots {(turret ? "from a turret at the closer bin" : "to the " + m.Shoot)}.");
+            FindTurret(m, frame, wheelSet);
+            Findings.Add($"Shooter: {shooter.Count} part(s) named like a shooter; it shoots {(turret ? "from a turret" : "to the " + m.Shoot)}.");
         }
         else
         {
-            m.Shoot = "none";
-            Findings.Add("Shooter: no part is named like a shooter, so the robot only picks up. Set mechanisms.shoot to front, back, left, right or turret to add one.");
+            m.Shoot = "front";
+            Findings.Add("Shooter: no part is named like a shooter. Almost every robot has one, so I gave it one that shoots to the front. If it has none, set mechanisms.shoot to none.");
         }
     }
 
-    public RobotConfig MakeConfig(string stepPath, string robotName, string outputFolder)
+    public const string DualName = @"dual[ _-]*(shooter|launcher|flywheel)";
+    static readonly Regex TurretPart = new(@"turret|shooter|launcher|flywheel", RegexOptions.IgnoreCase);
+    static readonly Regex TurretDrive = new(@"gear|pinion|motor|plate|mount|bearing|bracket", RegexOptions.IgnoreCase); // often named after the turret but bolted to the body
+
+    /// <summary>The parts that turn with the turret, the line they turn about, and the way they face. Done for every shooter, since the team may say it is a turret when no part's name does.</summary>
+    void FindTurret(MechanismsConfig m, RobotFrame frame, HashSet<CadPart> wheelParts)
     {
-        var cfg = new RobotConfig { RobotName = robotName, StepFile = Path.GetFullPath(stepPath), OutputFolder = outputFolder };
+        // the biggest assembly named like one. One that holds a drive wheel is the robot itself.
+        var best = Nodes().Where(n => n.Value.Count > 1 && !n.Value.Any(wheelParts.Contains))
+            .Where(n => { var leaf = n.Key.Split('/').Last(); return TurretPart.IsMatch(leaf) && !TurretDrive.IsMatch(leaf); })
+            .OrderByDescending(n => n.Value.Sum(p => p.Volume)).ThenBy(n => n.Key.Length).FirstOrDefault();
+        if (best.Value == null) return;
+        UseTurret(m, frame, new() { best.Key }, out var note);
+        Findings.Add(note);
+    }
+
+    public const string TurretNote = "Turret, if it is one:";
+
+    /// <summary>Works out the line these assemblies turn about and the way they face. False when it can't tell the way they face.</summary>
+    public bool UseTurret(MechanismsConfig m, RobotFrame frame, List<string> groups, out string note)
+    {
+        var parts = cad.Parts.Where(p => groups.Any(g => InGroup(p, g))).ToList();
+
+        // it turns about its ring gear or bearing: the upright line with the biggest round faces
+        var lines = new List<(Vec3 at, double area)>();
+        foreach (var c in parts.SelectMany(p => p.Cylinders).Where(c => c.Radius >= 35 && Math.Abs(c.AxisV.Dot(frame.Up)) > 0.999))
+        {
+            int i = lines.FindIndex(l => c.PointV.DistanceToLine(l.at, frame.Up) < 1);
+            if (i < 0) lines.Add((c.PointV, c.Area)); else lines[i] = (lines[i].at, lines[i].area + c.Area);
+        }
+        var box = BoxOf(parts);
+        var pivot = lines.Count > 0 ? lines.MaxBy(l => l.area).at : box.Center;
+        m.TurretGroups = groups;
+        m.TurretPivotMm = pivot.ToArray(2);
+
+        // a flywheel sits at the end the piece leaves from, and a camera looks that way
+        var aim = parts.Where(p => Regex.IsMatch(p.FullPath, "fly ?wheel", RegexOptions.IgnoreCase)).ToList();
+        if (aim.Count == 0) aim = parts.Where(p => Regex.IsMatch(p.FullPath, "limelight|camera|webcam|husky", RegexOptions.IgnoreCase)).ToList();
+        var d = aim.Count == 0 ? Vec3.Zero : frame.DirToRobot(BoxOf(aim).Center - pivot);
+        bool known = Math.Sqrt(d.X * d.X + d.Y * d.Y) > 15;
+        m.TurretRestDegrees = known ? Math.Round(Math.Atan2(d.Y, d.X) * 180 / Math.PI, 1) : 0;
+        note = $"{TurretNote} \"{string.Join("\", \"", groups.Select(g => g.Split('/').Last()))}\" ({parts.Count} parts) turn{(groups.Count == 1 ? "s" : "")} about {(lines.Count > 0 ? "its biggest upright round part" : "its middle, because it has no big upright round part")}" +
+            (known ? $", and face{(groups.Count == 1 ? "s" : "")} {m.TurretRestDegrees:0} degrees from the front in the CAD (+ = left)." : ". I couldn't tell which way it faces in the CAD, so I used the front.") +
+            " To change that, run this again and choose the parts, or edit turretGroups, turretPivotMm and turretRestDegrees in the config.";
+        return known;
+    }
+
+    /// <summary>`forward` is the CAD axis the front points along, when the team has said so.</summary>
+    public RobotConfig MakeConfig(string stepPath, string robotName, string outputFolder, string forward = "auto")
+    {
+        var cfg = new RobotConfig { RobotName = robotName, StepFile = Path.GetFullPath(stepPath), OutputFolder = outputFolder, ForwardAxis = forward };
         var (frame, wheels) = FindDrive(cfg);
         cfg.UpAxis = AxisName(frame.Up);
         cfg.ForwardAxis = AxisName(frame.Forward);
@@ -441,7 +579,7 @@ public sealed class Analyzer
                 WidthMm = Math.Round(w.Width, 2),
                 Mecanum = w.Mecanum,
                 RollerHand = hand,
-                GameWheelType = "2:0",
+                GameWheelType = w.Mecanum ? "2:0" : "0:0",
             };
             // the motor that drives this wheel: on the axle line, else the nearest one parallel to it
             var best = motors.Where(m => !used.Contains(m) && Math.Abs(m.Axis.Dot(axle)) > 0.99)
@@ -462,6 +600,7 @@ public sealed class Analyzer
         if (cfg.Drive.Wheels.Select(w => w.Position).Distinct().Count() != cfg.Drive.Wheels.Count)
             Findings.Add("PROBLEM: two wheels got the same position name. Fix \"position\" in the config.");
         cfg.Drive.Type = cfg.Drive.Wheels.Count > 0 && cfg.Drive.Wheels.All(w => w.Mecanum) ? "mecanum" : "tank";
+        if (cfg.Drive.Wheels.Count > 0) Findings.Add(cfg.Drive.Type == "mecanum" ? "Drive wheels: mecanum." : "Drive wheels: they don't all look like mecanum wheels, so those that don't are plain wheels in the game and it can't drive sideways. If they are mecanum, answer mecanum or add --wheels mecanum.");
 
         // Mechanisms
         var comps = Components(wheelParts);
@@ -473,7 +612,9 @@ public sealed class Analyzer
         if (baseComp != null)
         {
             var linkOf = new Dictionary<Component, string> { [baseComp] = "base" };
-            var pending = comps.Where(c => c != baseComp && (c.Volume >= total * 0.01 || MechanismName.IsMatch(c.Node))).ToList();
+            // a drive pod holds wheels, so it can't be a moving part
+            var pods = comps.Where(c => c != baseComp && wheelParts.Any(p => InGroup(p, c.Node))).ToHashSet();
+            var pending = comps.Where(c => c != baseComp && !pods.Contains(c) && (c.Volume >= total * 0.01 || MechanismName.IsMatch(c.Node))).ToList();
             // breadth first from the base, so an arm on a lift gets the lift as its parent
             var frontier = new List<Component> { baseComp };
             while (frontier.Count > 0 && pending.Count > 0)
@@ -490,9 +631,10 @@ public sealed class Analyzer
                         linkOf[c] = name;
                         cfg.Joints.Add(new JointConfig
                         {
-                            Name = $"{name}_joint", Type = "revolute", Parent = linkOf[parent], Child = name, Enabled = true,
+                            Name = $"{name}_joint", Type = "revolute", Parent = linkOf[parent], Child = name,
+                            Enabled = IsDrivenJoint(c.Node.Split('/').Last()), // rollers and pulleys turn on shafts too, but aren't joints to drive
                             PivotMm = pv.Point.ToArray(3), Axis = pv.Axis.ToArray(5),
-                            DetectedBy = $"{pv.Matches} matching shaft/hole surface(s) of radius {pv.Radius:0.##} mm shared with {parent.Node}",
+                            DetectedBy = $"{pv.Matches} matching shaft/hole surface(s) of radius {pv.Radius:0.##} mm shared with {parent.Node}" + (IsDrivenJoint(c.Node.Split('/').Last()) ? "" : ". Not named like an arm, lift or claw, so it is off: set enabled to true if it should move"),
                         });
                         jn++;
                         next.Add(c);

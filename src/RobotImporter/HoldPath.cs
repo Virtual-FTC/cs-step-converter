@@ -1,0 +1,186 @@
+using System.Globalization;
+using System.Xml;
+
+namespace RobotImporter;
+
+/// <summary>
+/// Where held pieces sit inside the robot: a low line from the intake to a gate, and the next shot up at the turret. It is written as the hold_path attribute
+/// of &lt;store&gt;: points in the boxes' frame, the piece that is shot next first, the intake end last. A game without
+/// hold-path support ignores it and holds the pieces in front of the robot, as before.
+/// </summary>
+public static class HoldPath
+{
+    public const double BallRadius = 36, Spacing = 76; // mm; pollen just touching
+    const double Cell = 10;
+    const double Sideways = 60;                        // how far from the robot's middle line a channel may be
+
+    /// <summary>Points in the LUF frame (+X left, +Y up, +Z front), mm. `tri` holds three LUF vertices per triangle.</summary>
+    public static List<Vec3> Make(IReadOnlyList<Vec3> tri, Vec3 lo, Vec3 hi, string pickup, int holds, out bool foundChannel)
+    {
+        double midX = (lo.X + hi.X) / 2, midZ = (lo.Z + hi.Z) / 2;
+        double cx = midX, cz = midZ, top = hi.Y - 2 * BallRadius;
+        foundChannel = FindColumn(tri, lo, hi, out var fx, out var fz, out var fTop, out var solid);
+        if (foundChannel) { cx = fx; cz = fz; top = Math.Min(top, fTop); }
+        top = Math.Max(top, BallRadius + 10);
+
+        // The next shot waits up at the turret. The rest queue in a low line from the gate, just before the turret, to the intake.
+        double inset = BallRadius + 30;
+        Vec3 end = pickup switch
+        {
+            "back" => new(midX, 0, lo.Z + inset),
+            "left" => new(hi.X - inset, 0, midZ),
+            "right" => new(lo.X + inset, 0, midZ),
+            _ => new(midX, 0, hi.Z - inset),
+        };
+        Vec3 inward = pickup switch { "back" => new(0, 0, 1), "left" => new(-1, 0, 0), "right" => new(1, 0, 0), _ => new(0, 0, -1) };
+        double across = pickup is "left" or "right" ? hi.X - lo.X : hi.Z - lo.Z;
+        int queued = Math.Max(0, holds - 1);
+        double toTurret = (new Vec3(cx, 0, cz) - end).Dot(inward), length = Math.Max(0, queued - 1) * Spacing;
+        // a turret close to the intake leaves no room before it: the line then runs on underneath
+        double gate = Math.Min(Math.Max(toTurret - 2 * BallRadius, length), across - 2 * inset);
+        double step = queued > 1 ? Math.Min(Spacing, gate / (queued - 1)) : 0;
+
+        var path = new List<Vec3> { new(cx, top, cz) };
+        for (int i = 0; i < queued; i++) path.Add(OnFloor(end + inward * (gate - i * step)));
+        if (gate - Math.Max(0, queued - 1) * step > 5 || queued == 0) path.Add(OnFloor(end)); // where a new piece comes in
+        return path;
+
+        // resting on whatever is there: a floor plate, a ramp, or the field
+        Vec3 OnFloor(Vec3 p)
+        {
+            for (double y = BallRadius; solid != null && y < 200 && y < top; y += 5)
+                if (Clear(solid, 3, (int)((p.X - lo.X) / Cell), (int)((y - lo.Y) / Cell), (int)((p.Z - lo.Z) / Cell))) return p with { Y = y };
+            return p with { Y = BallRadius + 10 };
+        }
+    }
+
+    /// <summary>A dual-shooter robot keeps nectar apart: up near the top, about half way along the pollen line.</summary>
+    public static List<Vec3> Nectar(IReadOnlyList<Vec3> tri, Vec3 lo, Vec3 hi, List<Vec3> pollen)
+    {
+        const double radius = 46;
+        FindColumn(tri, lo, hi, out _, out _, out _, out var solid);
+        Vec3 inEnd = pollen[^1], at = pollen.Count > 1 ? (pollen[1] + inEnd) / 2 : inEnd;
+        double y = hi.Y - radius;
+        if (solid != null)
+        {
+            // no higher than the parts around it, or it would float over the robot
+            int ix = (int)((at.X - lo.X) / Cell), iz = (int)((at.Z - lo.Z) / Cell), topCell = 0;
+            for (int dx = -10; dx <= 10; dx++) for (int dz = -5; dz <= 5; dz++) for (int iy = solid.GetLength(1) - 1; iy > topCell; iy--)
+                if (ix + dx >= 0 && iz + dz >= 0 && ix + dx < solid.GetLength(0) && iz + dz < solid.GetLength(2) && solid[ix + dx, iy, iz + dz]) topCell = iy;
+            y = lo.Y + topCell * Cell - radius / 2;
+            for (int iy = topCell; iy * Cell > 2 * radius + BallRadius; iy--) if (Clear(solid, 4, ix, iy, iz)) { y = lo.Y + (iy + 0.5) * Cell; break; }
+        }
+        return new() { at with { Y = Math.Max(y, at.Y) }, inEnd };
+    }
+
+    static bool Clear(bool[,,] solid, int r, int ix, int iy, int iz)
+    {
+        for (int dx = -r; dx <= r; dx++) for (int dy = -r; dy <= r; dy++) for (int dz = -r; dz <= r; dz++)
+        {
+            if (dx * dx + dy * dy + dz * dz > r * r) continue;
+            int px = ix + dx, py = iy + dy, pz = iz + dz;
+            if (px >= 0 && py >= 0 && pz >= 0 && px < solid.GetLength(0) && py < solid.GetLength(1) && pz < solid.GetLength(2) && solid[px, py, pz]) return false;
+        }
+        return true;
+    }
+
+    /// <summary>The longest upright gap a ball fits through, near the middle line and under the tallest part (the turret or tower).</summary>
+    static bool FindColumn(IReadOnlyList<Vec3> tri, Vec3 lo, Vec3 hi, out double x, out double z, out double top, out bool[,,]? grid)
+    {
+        x = z = top = 0; grid = null;
+        int nx = (int)((hi.X - lo.X) / Cell) + 1, ny = (int)((hi.Y - lo.Y) / Cell) + 1, nz = (int)((hi.Z - lo.Z) / Cell) + 1;
+        if ((long)nx * ny * nz > 5_000_000) return false;
+        var solid = new bool[nx, ny, nz]; grid = solid;
+        double tMinX = double.MaxValue, tMaxX = double.MinValue, tMinZ = double.MaxValue, tMaxZ = double.MinValue;
+        double tall = lo.Y + (hi.Y - lo.Y) * 0.8;
+        for (int i = 0; i + 2 < tri.Count; i += 3)
+        {
+            Vec3 a = tri[i], u = tri[i + 1] - a, v = tri[i + 2] - a;
+            int n = Math.Max(1, (int)Math.Ceiling(Math.Max(Math.Max(u.Length, v.Length), (u - v).Length) / Cell));
+            for (int p = 0; p <= n; p++)
+                for (int q = 0; p + q <= n; q++)
+                {
+                    var s = a + u * ((double)p / n) + v * ((double)q / n);
+                    int ix = (int)((s.X - lo.X) / Cell), iy = (int)((s.Y - lo.Y) / Cell), iz = (int)((s.Z - lo.Z) / Cell);
+                    if (ix < 0 || iy < 0 || iz < 0 || ix >= nx || iy >= ny || iz >= nz) continue;
+                    solid[ix, iy, iz] = true;
+                    if (s.Y < tall) continue;
+                    tMinX = Math.Min(tMinX, s.X); tMaxX = Math.Max(tMaxX, s.X); tMinZ = Math.Min(tMinZ, s.Z); tMaxZ = Math.Max(tMaxZ, s.Z);
+                }
+        }
+        if (tMinX > tMaxX) return false;
+
+        double midX = (lo.X + hi.X) / 2, wantX = Math.Clamp((tMinX + tMaxX) / 2, midX - Sideways, midX + Sideways), wantZ = (tMinZ + tMaxZ) / 2, best = 0;
+        int lowest = (int)(BallRadius / Cell), highest = ny - 1 - (int)(2 * BallRadius / Cell);
+        // Try a gap as wide as a ball first. Soft rollers often reach into a real channel, so a narrower gap counts too if it is long.
+        for (int r = 3; r >= 1 && best <= 0; r--)
+        for (int ix = 0; ix < nx; ix++)
+            for (int iz = 0; iz < nz; iz++)
+            {
+                double need = r == 3 ? 2 * Spacing : Math.Max(2 * Spacing, (hi.Y - lo.Y) / 2); // room for three pieces at least
+                double px = lo.X + (ix + 0.5) * Cell, pz = lo.Z + (iz + 0.5) * Cell;
+                if (Math.Abs(px - midX) > Sideways || px < tMinX || px > tMaxX || pz < tMinZ || pz > tMaxZ) continue;
+                int run = 0;
+                for (int iy = lowest; iy <= highest; iy++)
+                {
+                    run = Clear(solid, r, ix, iy, iz) ? run + 1 : 0;
+                    double score = run * Cell - Math.Abs(px - wantX) / 2 - Math.Abs(pz - wantZ) / 2;
+                    if (run * Cell < need || score <= best) continue;
+                    best = score; x = px; z = pz; top = lo.Y + (iy + 0.5) * Cell;
+                }
+            }
+        return best > 0;
+    }
+
+    /// <summary>The attribute's text. The boxes' frame has the back at +Z.</summary>
+    public static string Text(IEnumerable<Vec3> path) => string.Join(";", path.Select(p => $"{Num.F(Math.Round(p.X, 1), 1)} {Num.F(Math.Round(p.Y, 1), 1)} {Num.F(Math.Round(-p.Z, 1), 1)}"));
+
+    /// <summary>Reads the attribute back to LUF points. Null if it is malformed.</summary>
+    public static List<Vec3>? Parse(string text)
+    {
+        var path = new List<Vec3>();
+        foreach (var part in text.Split(';'))
+        {
+            var t = part.Trim().Split(' ');
+            var n = new double[3];
+            if (t.Length != 3) return null;
+            for (int i = 0; i < 3; i++) if (!double.TryParse(t[i], NumberStyles.Float, CultureInfo.InvariantCulture, out n[i])) return null;
+            path.Add(new(n[0], n[1], -n[2]));
+        }
+        return path;
+    }
+
+    /// <summary>Adds (or replaces) the path in a finished game folder, whichever importer made it. Returns what it did.</summary>
+    public static string AddTo(string folder)
+    {
+        string file = Path.Combine(folder, "robotfile.urdf");
+        var doc = new XmlDocument { PreserveWhitespace = true };
+        doc.Load(file);
+        var box = doc.GetElementsByTagName("collider").Cast<XmlElement>().FirstOrDefault(c => c["store"] != null && c["intake"] != null)
+            ?? throw new InvalidDataException("This robot has no intake box that stores pieces, so it holds nothing.");
+        if (box["parent"]?.GetAttribute("link") != "unitycomp_0") throw new InvalidDataException("The intake box isn't on the robot's base (unitycomp_0).");
+
+        // in the shape files left is -X and front is -Z
+        var tri = new List<Vec3>();
+        foreach (var f in Directory.GetFiles(folder, "unitycomp_*.stl")) tri.AddRange(Mesh.ReadStl(f).V.Select(v => new Vec3(-v.X, v.Y, -v.Z)));
+        if (tri.Count == 0) throw new InvalidDataException("The folder has no shapes.");
+        Vec3 lo = new(tri.Min(v => v.X), tri.Min(v => v.Y), tri.Min(v => v.Z)), hi = new(tri.Max(v => v.X), tri.Max(v => v.Y), tri.Max(v => v.Z));
+
+        var at = box["origin"]!.GetAttribute("xyz").Split(' ').Select(s => double.Parse(s, CultureInfo.InvariantCulture)).ToArray();
+        double dx = at[0] - (lo.X + hi.X) / 2, dz = -at[2] - (lo.Z + hi.Z) / 2;
+        string side = Math.Abs(dz) >= Math.Abs(dx) ? (dz >= 0 ? "front" : "back") : (dx >= 0 ? "left" : "right");
+        int holds = int.TryParse(box["store"]!.GetAttribute("limit"), out var h) ? h : 1;
+        var path = Make(tri, lo, hi, side, holds, out var found);
+        box["store"]!.SetAttribute("hold_path", Text(path));
+        if (!box["intake"]!.HasAttribute("pieces"))
+        {
+            box["intake"]!.SetAttribute("pieces", "Pollen");
+            box.InsertBefore(doc.CreateComment(Mechanisms.SingleComment), box["store"]);
+            box.InsertBefore(doc.CreateWhitespace("\n\t\t"), box["store"]);
+        }
+        // no byte-order mark, same line ends: the file stays as the importer wrote it
+        using (var w = XmlWriter.Create(file, new XmlWriterSettings { Encoding = new System.Text.UTF8Encoding(false), NewLineHandling = NewLineHandling.None }))
+            doc.Save(w);
+        return $"{(found ? "Found a clear channel" : "Found no clear channel, so used the robot's middle")} at x {path[0].X:0}, z {path[0].Z:0} mm (left, front), top {path[0].Y:0} mm; {holds} pieces, picked up at the {side}, {path.Count} points.";
+    }
+}

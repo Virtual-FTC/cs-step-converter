@@ -39,6 +39,14 @@ public sealed class Builder
     public List<BuiltLink> Links = new();
     public List<BuiltJoint> Joints = new();
     public List<string> Warnings = new();
+    /// <summary>How many triangles at the end of the base's mesh are the turret, and the point it turns about (robot frame, mm).</summary>
+    public int TurretTriangles;
+    public Vec3 TurretPivot;
+    /// <summary>The triangles just before the turret's (or the last ones) are the blocker; its solid boxes (robot frame, mm).</summary>
+    public int BlockerTriangles;
+    public List<Box3> BlockerBoxes = new();
+    /// <summary>The flip-down bar: its triangles come just before the blocker's. null when it has none that swings.</summary>
+    public BuiltBar? Bar;
     /// <summary>Pick-up and shooting boxes, worked out by Urdf().</summary>
     public Mechanisms.Plan? Mech;
     readonly Dictionary<int, Mesh> meshCache = new();
@@ -86,6 +94,20 @@ public sealed class Builder
         // ---- which link each part belongs to. Disabled joints keep their child fixed to the parent.
         var alias = new Dictionary<string, string>();
         foreach (var j in cfg.Joints.Where(j => !j.Enabled || j.Type == "fixed")) alias[j.Child] = j.Parent;
+        // a turret turns as part of the base (see TurretLast), not on a joint: the game's joints would push the robot around
+        var mc = cfg.Mechanisms ?? new();
+        if (string.Equals(mc.Shoot, Mechanisms.Turret, StringComparison.OrdinalIgnoreCase) && mc.TurretAim == "auto")
+            foreach (var j in cfg.Joints)
+                if (cfg.Links.FirstOrDefault(l => l.Name == j.Child) is { } tl && tl.Groups.Any(g => mc.TurretGroups.Any(t => g == t || g.StartsWith(t + "/") || t.StartsWith(g + "/"))))
+                    alias[j.Child] = "base";
+        if (mc.Blocker) // slides as part of the base in the same way
+            foreach (var j in cfg.Joints)
+                if (cfg.Links.FirstOrDefault(l => l.Name == j.Child) is { } bl && bl.Groups.Any(g => mc.BlockerGroups.Any(t => g == t || g.StartsWith(t + "/") || t.StartsWith(g + "/"))))
+                    alias[j.Child] = "base";
+        if (mc.FlipBar)
+            foreach (var j in cfg.Joints)
+                if (cfg.Links.FirstOrDefault(l => l.Name == j.Child) is { } fl && fl.Groups.Any(g => mc.FlipBarGroups.Any(t => g == t || g.StartsWith(t + "/") || t.StartsWith(g + "/"))))
+                    alias[j.Child] = "base";
         string Resolve(string n) { int guard = 0; while (alias.TryGetValue(n, out var p) && guard++ < 50) n = p; return n; }
 
         var linkByName = new Dictionary<string, BuiltLink>();
@@ -165,6 +187,16 @@ public sealed class Builder
 
         // ---- meshes and masses
         double totalVol = Links.Sum(l => l.Parts.Sum(p => p.Volume));
+        // a loose screw left lying beside the robot in the CAD would make the robot, and its intake, too wide
+        static double Longest(CadPart p) => Math.Max(p.Box.Size.X, Math.Max(p.Box.Size.Y, p.Box.Size.Z));
+        var body = Analyzer.BoxOf(cad.Parts.Where(p => Longest(p) >= 30));
+        bool Beside(CadPart p) => Enumerable.Range(0, 3).Any(i => p.Box.Min[i] > body.Max[i] + 30 || p.Box.Max[i] < body.Min[i] - 30);
+        var strays = cad.Parts.Any(p => Longest(p) >= 30) ? cad.Parts.Where(p => Longest(p) < 15 && Beside(p)).ToHashSet() : new();
+        if (strays.Count > 0)
+        {
+            var note = $"Left out {strays.Count} tiny part(s) lying away from the robot in the CAD: {string.Join(", ", strays.Take(5).Select(p => p.Label))}.";
+            Warnings.Add(note); log("  " + note);
+        }
         foreach (var l in Links)
         {
             if (l.IsWheel)
@@ -174,13 +206,14 @@ public sealed class Builder
                 continue; // the game draws its own wheels
             }
             var m = new Mesh();
-            foreach (var p in l.Parts) m.Append(PartMesh(p).Transformed(Frame.ToRobot));
+            foreach (var p in l.Parts.Where(p => !strays.Contains(p))) m.Append(PartMesh(p).Transformed(Frame.ToRobot));
             int before = m.Triangles;
             double grid = cfg.SimplifyGridMm;
             var simple = m.Simplified(grid);
             while (simple.Triangles > cfg.MaxTrianglesPerLink && grid < 50) { grid *= 1.5; simple = m.Simplified(grid); }
             if (grid > cfg.SimplifyGridMm && cfg.SimplifyGridMm > 0) Warnings.Add($"{l.Name}: mesh simplified on a {grid:0.#} mm grid to stay under {cfg.MaxTrianglesPerLink} triangles.");
             l.Mesh = simple;
+            if (l == Links[0]) MovingLast(l, strays, grid);
             double vol = l.Parts.Sum(p => p.Volume);
             l.MassKg = Math.Max(0.01, cfg.RobotMassKg * vol / Math.Max(totalVol, 1));
             l.CenterOfMass = vol > 0 ? l.Parts.Aggregate(Vec3.Zero, (a, p) => a + Frame.ToRobot(p.Center) * p.Volume) / vol : l.Mesh.Bounds().Center;
@@ -193,6 +226,88 @@ public sealed class Builder
             if (cyl != null) j.PivotRadius = cyl.Radius;
         }
     }
+
+    /// <summary>Puts the flip-down bar's, the blocker's and then the turret's triangles at the end of the base's mesh, so that a game can tell them apart by their number.</summary>
+    void MovingLast(BuiltLink body, HashSet<CadPart> strays, double grid)
+    {
+        var m = cfg.ForGame();
+        TurretTriangles = BlockerTriangles = 0;
+        BlockerBoxes.Clear();
+        Bar = null;
+        var turns = Turning(body, strays, m);
+        var slides = m.Blocker ? body.Parts.Where(p => !strays.Contains(p) && !turns.Contains(p) && m.BlockerGroups.Any(g => Analyzer.InGroup(p, g))).ToHashSet() : new();
+        if (m.Blocker && (slides.Count == 0 || m.BlockerTravelMm <= 0))
+        {
+            Warnings.Add("I couldn't tell which parts slide up as the blocker, so it stays still in the game. Put them in mechanisms.blockerGroups and how far they go in mechanisms.blockerTravelMm, or run this again and pick them from the list.");
+            slides.Clear();
+        }
+        var swings = m.FlipBar ? body.Parts.Where(p => !strays.Contains(p) && !turns.Contains(p) && !slides.Contains(p) && m.FlipBarGroups.Any(g => Analyzer.InGroup(p, g))).ToHashSet() : new();
+        if (m.FlipBar && (swings.Count == 0 || m.FlipBarDegrees <= 0 || m.FlipBarPivotMm is not { Length: 3 }))
+        {
+            Warnings.Add("I couldn't tell which parts swing down as the flip-down bar, or where its hinge is, so it stays folded in the game. Run this again and pick its arms from the list, or fill in the flipBar settings under mechanisms.");
+            swings.Clear();
+        }
+        if (turns.Count + slides.Count + swings.Count == 0) return;
+        Mesh Of(IEnumerable<CadPart> ps) { var x = new Mesh(); foreach (var p in ps) x.Append(PartMesh(p).Transformed(Frame.ToRobot)); return x.Simplified(grid); }
+        body.Mesh = Of(body.Parts.Where(p => !strays.Contains(p) && !turns.Contains(p) && !slides.Contains(p) && !swings.Contains(p)));
+        if (swings.Count > 0) AddBar(body, swings, m, Of(swings));
+        if (slides.Count > 0)
+        {
+            var blocker = Of(slides);
+            body.Mesh.Append(blocker);
+            BlockerTriangles = blocker.Triangles;
+            BlockerBoxes = slides.Select(p => { var b = Box3.None; b.Add(Frame.ToRobot(p.Box.Min)); b.Add(Frame.ToRobot(p.Box.Max)); return b; })
+                .Where(b => Math.Max(b.Size.X, Math.Max(b.Size.Y, b.Size.Z)) >= 15).OrderByDescending(b => b.Size.X * b.Size.Y + b.Size.Y * b.Size.Z + b.Size.X * b.Size.Z).Take(24).ToList();
+            log($"  blocker: {slides.Count} solids, {BlockerTriangles:N0} triangles, slides up {m.BlockerTravelMm:0} mm");
+        }
+        if (turns.Count == 0) return;
+        var turret = Of(turns);
+        body.Mesh.Append(turret);
+        TurretTriangles = turret.Triangles;
+        TurretPivot = Frame.ToRobot(Vec3.From(m.TurretPivotMm!));
+        log($"  turret: {turns.Count} solids, {TurretTriangles:N0} triangles, turns about {TurretPivot} (forward, left, up)");
+    }
+
+    void AddBar(BuiltLink body, HashSet<CadPart> swings, MechanismsConfig m, Mesh mesh)
+    {
+        Box3 In(CadPart p) { var b = Box3.None; b.Add(Frame.ToRobot(p.Box.Min)); b.Add(Frame.ToRobot(p.Box.Max)); return b; }
+        var bar = new BuiltBar { Triangles = mesh.Triangles, Pivot = Frame.ToRobot(Vec3.From(m.FlipBarPivotMm!)), Side = m.FlipBarSide, Degrees = m.FlipBarDegrees };
+        var way = FlipBar.Way(bar.Side);
+        foreach (var p in swings)
+        {
+            var b = In(p);
+            double wide = Math.Abs(way.X) > 0.5 ? b.Size.Y : b.Size.X, deep = Math.Abs(way.X) > 0.5 ? b.Size.X : b.Size.Y;
+            if (FlipBar.IsRoller(p) && Math.Max(deep, b.Size.Z) is >= 16 and <= 160)
+            {
+                var line = p.Cylinders.OrderByDescending(c => c.Area).FirstOrDefault(c => Math.Abs((Frame.ToRobot(c.PointV + c.AxisV) - Frame.ToRobot(c.PointV)).Dot(Vec3.UnitZ.Cross(way))) > 0.995);
+                var at = b.Center;
+                if (line != null) { var l = Frame.ToRobot(line.PointV); at = Math.Abs(way.X) > 0.5 ? new(l.X, at.Y, l.Z) : new(at.X, l.Y, l.Z); }
+                bar.Rollers.Add(new(at, Math.Max(deep, b.Size.Z) / 2, wide));
+            }
+            else if (Math.Max(b.Size.X, Math.Max(b.Size.Y, b.Size.Z)) >= 15) bar.Boxes.Add(b);
+        }
+        bar.Boxes = bar.Boxes.OrderByDescending(b => b.Size.X * b.Size.Y + b.Size.Y * b.Size.Z + b.Size.X * b.Size.Z).Take(16).ToList();
+        var down = mesh.V.Select(v => FlipBar.Swung(v, bar.Pivot, bar.Side, bar.Degrees)).ToList();
+        bar.LowWhenDown = down.Min(v => v.Z);
+        bar.ReachWhenDown = down.Max(v => (v - bar.Pivot).Dot(way));
+        body.Mesh.Append(mesh);
+        Bar = bar;
+        log($"  flip-down bar: {swings.Count} solids, {bar.Triangles:N0} triangles, {bar.Rollers.Count} roller(s), swings {bar.Degrees:0} degrees to the {bar.Side} about {bar.Pivot} (forward, left, up)");
+    }
+
+    HashSet<CadPart> Turning(BuiltLink body, HashSet<CadPart> strays, MechanismsConfig m)
+    {
+        if (!string.Equals(m.Shoot, Mechanisms.Turret, StringComparison.OrdinalIgnoreCase) || m.TurretAim != "auto") return new();
+        var turns = body.Parts.Where(p => !strays.Contains(p) && m.TurretGroups.Any(g => Analyzer.InGroup(p, g))).ToHashSet();
+        if (turns.Count == 0 || m.TurretPivotMm is not { Length: 3 })
+        {
+            Warnings.Add("I couldn't tell which parts are the turret, so it won't turn in the game and it shoots one way. Put their assembly in mechanisms.turretGroups and a point on the line it turns about in mechanisms.turretPivotMm, then build again.");
+            return new();
+        }
+        return turns;
+    }
+
+    (Vec3 at, double radius)? Lane(double[]? flywheel) => flywheel is { Length: 4 } f ? (Frame.ToRobot(Vec3.From(f)), f[3]) : null;
 
     public Vec3 DirToRobot(Vec3 cadDir) => Frame.DirToRobot(cadDir);
 
@@ -302,17 +417,18 @@ public sealed class Builder
         // picking up and shooting: invisible boxes run by motors 4 (intake) and 5 (shooter)
         var shapePoints = Links.Where(l => !l.IsWheel).SelectMany(l => l.Mesh.V);
         var wheelCentres = wheelJoints.Select(j => new Vec3(j.Pivot.X, j.Pivot.Y, wheelZ));
-        Mech = Mechanisms.Make(cfg.Mechanisms ?? new(), shapePoints, wheelCentres,
-            (name, slot) => $"\t<motor name=\"{name}\" index=\"{slot}\" brand=\"3\" ratio=\"20\"><override rpm=\"300\" torque=\"297.4\" encoder=\"560\"/><powered joints=\"\"/></motor>\n");
+        Mech = Mechanisms.Make(cfg.ForGame(), shapePoints, wheelCentres,
+            (name, slot) => $"\t<motor name=\"{name}\" index=\"{slot}\" brand=\"3\" ratio=\"20\"><override rpm=\"300\" torque=\"297.4\" encoder=\"560\"/><powered joints=\"\"/></motor>\n",
+            TurretTriangles > 0 ? (TurretPivot, TurretTriangles) : null, cfg.ForWebsite, (BlockerTriangles, BlockerBoxes), Lane(cfg.Mechanisms.PollenFlywheelMm), Lane(cfg.Mechanisms.NectarFlywheelMm), Bar);
         foreach (var pr in Mech.Problems) Warnings.Add(pr);
         foreach (var mx in Mech.Motors) sb.Append(mx);
-        var taken = new HashSet<int>(Mech.Motors.Count switch { 0 => new int[0], 1 => new[] { 4 }, _ => new[] { 4, 5 } });
+        var taken = new HashSet<int>(Enumerable.Range(4, Mech.Motors.Count));
         int k = 4;
         foreach (var mm in mechMotors)
         {
             var parts = mm.Split('\u0001');
             while (taken.Contains(k)) k++;
-            if (k >= 7) { Warnings.Add($"No motor slot left for {parts[0]} (the game has 7; 4 and 5 are the intake and shooter)."); continue; }
+            if (k >= 7) { Warnings.Add($"No motor slot left for {parts[0]} (the game has 7; the intake and shooters use {Mech.Motors.Count})."); continue; }
             sb.Append(Motor(parts[0], k++, $"{parts[1]} + 1"));
         }
         foreach (var s in servos) sb.Append(s);

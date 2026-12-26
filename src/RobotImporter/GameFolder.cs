@@ -122,6 +122,8 @@ public static class GameFolder
             var tags = c.ChildNodes.OfType<XmlElement>().Select(e => e.Name).ToList();
             int si = tags.IndexOf("store"), ii = tags.IndexOf("intake");
             if (ii >= 0 && (si < 0 || si > ii)) problems.Add($"Collider {cn}: <store> must come before <intake>, or the game holds only one piece.");
+            if (c["store"] is { } st && st.HasAttribute("hold_path") && HoldPath.Parse(st.GetAttribute("hold_path")) == null)
+                problems.Add($"Collider {cn}: hold_path must be points like \"x y z;x y z\"; the robot won't open.");
             foreach (var cond in c.GetElementsByTagName("condition").Cast<XmlElement>())
             {
                 if (!cond.HasAttribute("condition")) problems.Add($"Collider {cn}: a <condition> has no condition attribute; the robot won't open.");

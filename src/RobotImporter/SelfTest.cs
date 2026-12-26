@@ -38,7 +38,7 @@ public static class SelfTest
             var cx = sx * 235.0;
             var hubStart = new Vec3(cx - 25, sy * 150, 52);
             Add($"Hub_{tag}", P(R, $"Mecanum_Wheel_96mm_{tag}"), Cyl(hubStart, Vec3.UnitX, 30, 50), Math.PI * 900 * 50, C(30, Vec3.UnitX, hubStart));
-            int hand = tag is "FL" or "BR" ? 1 : -1;
+            int hand = tag is "FL" or "BR" ? -1 : 1; // seen from above, the top rollers point to the middle of the robot
             for (int i = 0; i < 10; i++)
             {
                 double a = 2 * Math.PI * i / 10;
@@ -52,6 +52,19 @@ public static class SelfTest
             C(8, Vec3.UnitX, new(10, -140, 230)), C(4.2, Vec3.UnitX, new(10, -140, 230)));
         Add("ArmBeam", P(R, "Arm"), Box(new(12, -132, 222), new(28, 168, 238)), 16 * 300 * 16);
         Json.Save(Path.Combine(ex, "parts.json"), cad);
+        // a second robot: the same one with a turret
+        var plain = cad.Parts.ToList();
+        Add("RingGear", P(R, "Turret v1"), Cyl(new(0, 40, 260), Vec3.UnitZ, 60, 10), Math.PI * 3600 * 10, C(60, Vec3.UnitZ, new(0, 40, 260)));
+        Add("SidePlates", P(R, "Turret v1"), Box(new(-40, -30, 270), new(40, 110, 330)), 80 * 140 * 60);
+        Add("Flywheel", P(R, "Turret v1"), Cyl(new(-20, -20, 310), Vec3.UnitX, 35, 40), Math.PI * 1225 * 40, C(35, Vec3.UnitX, new(-20, -20, 310)));
+        var turretCad = new ExtractResult { Source = "selftest", Folder = ex, Parts = cad.Parts };
+        // and a third: the same turret under names that say nothing
+        cad.Parts = plain.ToList();
+        Add("Part14", P(R, "Upper v3"), Cyl(new(0, 40, 260), Vec3.UnitZ, 60, 10), Math.PI * 3600 * 10, C(60, Vec3.UnitZ, new(0, 40, 260)));
+        Add("Part15", P(R, "Upper v3"), Box(new(-40, -30, 270), new(40, 110, 330)), 80 * 140 * 60);
+        Add("Part16", P(R), Cyl(new(-20, -20, 310), Vec3.UnitX, 35, 40), Math.PI * 1225 * 40, C(35, Vec3.UnitX, new(-20, -20, 310)));
+        var oddCad = new ExtractResult { Source = "selftest", Folder = ex, Parts = cad.Parts };
+        cad.Parts = plain;
 
         var log = new List<string>();
         var analyzer = new Analyzer(cad, log.Add);
@@ -64,14 +77,174 @@ public static class SelfTest
         var check = GameFolder.Check(folder);
         Report.Write(Path.Combine(dir, "report.md"), cfg, b, t, check, folder);
 
+        RobotConfig asked = cfg;
+        RobotConfig Fresh(string front = "auto") => new Analyzer(cad, log.Add).MakeConfig(Path.Combine(dir, "selftest.step"), "Self Test Bot", dir, front);
+        string Show(RobotConfig c) { var m = c.Mechanisms; return $"{m.Shooters} {(m.FlipBar ? "bar" : "-")} {c.ForwardAxis} {m.Pickup} {m.ShooterKind} {m.Shoot} {m.Turret} {(c.Drive.Wheels.All(w => w.Mecanum) ? "mecanum" : "plain")}"; }
+        string Answers(params string[] given) // typed answers, one per question
+        {
+            var opts = new Dictionary<string, string>();
+            Questions.Ask(opts, new StringReader(string.Join("\n", given) + "\n"), new(), analyze: Fresh);
+            return Show(asked = Questions.Apply(Fresh(), opts, Fresh));
+        }
+        string Flags(params string[] given) // flag, value, flag, value…
+        {
+            var opts = given.Chunk(2).ToDictionary(p => p[0], p => p[1]);
+            try { Questions.CheckFlags(opts); } catch (InvalidDataException) { return "refused"; }
+            return Show(asked = Questions.Apply(Fresh(), opts, Fresh));
+        }
+        Mechanisms.Plan PlanOf(string shooters, string shoot = "front", Action<MechanismsConfig>? more = null)
+        {
+            var c = Fresh(); c.Mechanisms.Shooters = shooters; c.Mechanisms.Shoot = shoot; more?.Invoke(c.Mechanisms);
+            var x = new Builder(c, cad, log.Add); x.Build(); x.Urdf();
+            return x.Mech!;
+        }
+        string Again() // a saved robot, Enter to everything
+        {
+            bool blocker = asked.Mechanisms.Blocker;
+            var kept = Json.Load<RobotConfig>(SaveAsked());
+            var opts = new Dictionary<string, string>();
+            Questions.Ask(opts, new StringReader(""), Questions.Saved(kept), saved: true);
+            var again = Questions.Apply(kept, opts, Fresh);
+            return again.Mechanisms.Blocker == blocker ? Show(again) : "the blocker answer was lost";
+        }
+        string SaveAsked() { var p = Path.Combine(dir, "asked.config.json"); Json.Save(p, asked); return p; }
+        string Urdf(string shooters, string shoot = "front", string turret = "none", string aim = "auto")
+        {
+            var from = shoot == "turret" ? turretCad : cad;
+            var c = new Analyzer(from, log.Add).MakeConfig(Path.Combine(dir, "selftest.step"), "Self Test Bot", dir);
+            c.Mechanisms.Shooters = shooters; c.Mechanisms.Shoot = shoot; c.Mechanisms.Turret = turret; c.Mechanisms.TurretAim = aim;
+            var x = new Builder(c, from, log.Add); x.Build();
+            return x.Urdf();
+        }
+        MechanismsConfig Site(params string[] more) // a turret and a dual shooter, for the website
+        {
+            var flags = new[] { "target", "website", "shooter", "dual" }.Concat(more.Contains("turret") ? more : new[] { "turret", "360" }.Concat(more)).ToArray();
+            Flags(flags);
+            return asked.ForGame();
+        }
+        string SiteUrdf(string target = "website")
+        {
+            var c = new Analyzer(turretCad, log.Add).MakeConfig(Path.Combine(dir, "selftest.step"), "Self Test Bot", dir);
+            (c.Target, c.Mechanisms.Shooters, c.Mechanisms.Turret) = (target, "dual", "360");
+            var x = new Builder(c, turretCad, log.Add); x.Build();
+            return x.Urdf();
+        }
+        // the part question on the robot with odd names: typed answers after the seven questions, or flags
+        string Parts(string typed, params string[] flags)
+        {
+            var c = new Analyzer(oddCad, log.Add).MakeConfig(Path.Combine(dir, "selftest.step"), "Self Test Bot", dir);
+            var opts = flags.Chunk(2).ToDictionary(p => p[0], p => p[1]);
+            var typing = new StringReader(typed);
+            if (flags.Length == 0) opts = new() { ["asked"] = "", ["shoot"] = "turret", ["turret"] = "360" };
+            try
+            {
+                Questions.CheckFlags(opts);
+                c = Questions.Apply(c, opts, _ => c);
+                var picker = new PartPicker(c, oddCad);
+                picker.Run(opts, typing);
+            }
+            catch (InvalidDataException) { return "refused"; }
+            return $"{string.Join("+", c.Mechanisms.TurretGroups.Select(g => g.Split('/').Last()))} {(c.Mechanisms.TurretPivotMm == null ? "-" : $"{c.Mechanisms.TurretPivotMm[0]:0},{c.Mechanisms.TurretPivotMm[1]:0}")} {c.Mechanisms.TurretRestDegrees:0}";
+        }
+        string Number(string name) // its number in the list
+        {
+            var c = new Analyzer(oddCad, log.Add).MakeConfig(Path.Combine(dir, "selftest.step"), "Self Test Bot", dir);
+            return (new PartPicker(c, oddCad).Choices().FindIndex(i => i.Name == name) + 1).ToString();
+        }
+        // a panel on two tall slides, held by guides, on a robot whose own name says "shooter"; and two flywheels side by side
+        var before = cad.Parts;
+        cad.Parts = plain.Where(p => p.Label != "x").ToList();
+        Add("Lift slide L", P(R), Box(new(-90, 178, 60), new(-70, 184, 360)), 20 * 6 * 300);
+        Add("Lift slide R", P(R), Box(new(70, 178, 60), new(90, 184, 360)), 20 * 6 * 300);
+        Add("Slide guide", P(R), Box(new(-92, 176, 220), new(-68, 186, 240)), 5000);
+        Add("Honeycomb board", P(R), Box(new(-150, 184, 270), new(150, 187, 360)), 300 * 3 * 90);
+        Add("Flywheel A", P(R), Cyl(new(-90, 0, 250), Vec3.UnitX, 38, 46), 200000);
+        Add("Flywheel B", P(R), Cyl(new(55, 0, 250), Vec3.UnitX, 38, 33), 150000);
+        // the same robot with its left motors on one "motor plate assembly", a standoff named after a motor, and one wheel's rollers mirrored
+        var plated = new ExtractResult { Source = "selftest", Folder = ex, Parts = plain.Select(p => System.Text.Json.JsonSerializer.Deserialize<CadPart>(System.Text.Json.JsonSerializer.Serialize(p, Json.Options), Json.Options)!).ToList() };
+        foreach (var p in plated.Parts)
+        {
+            if (p.Label is "MotorCan_FL" or "MotorCan_BL") p.Path = new() { R, "Left pod", "motor plate assembly v1", p.Path[^1] };
+            if (p.Label.StartsWith("Roller_FL")) foreach (var cyl in p.Cylinders) cyl.Axis[0] = -cyl.Axis[0];
+        }
+        RobotConfig platedCfg = new Analyzer(plated, log.Add).MakeConfig(Path.Combine(dir, "selftest.step"), "Self Test Bot", dir);
+        var platedBuild = new Builder(platedCfg, plated, log.Add); platedBuild.Build();
+        var platedTests = new RobotTests(platedBuild, platedCfg); platedTests.RunAll();
+        var wallCad = new ExtractResult { Source = "selftest", Folder = ex, Parts = cad.Parts };
+        cad.Parts = before;
+        RobotConfig Wall(string target, bool blocker = true)
+        {
+            var c = new Analyzer(wallCad, log.Add).MakeConfig(Path.Combine(dir, "selftest.step"), "Self Test Bot", dir);
+            (c.Target, c.Mechanisms.Shooters, c.Mechanisms.Shoot, c.Mechanisms.Blocker) = (target, "dual", "front", blocker);
+            return c;
+        }
+        string WallUrdf(string target, bool blocker = true) { var x = new Builder(Wall(target, blocker), wallCad, log.Add); x.Build(); return x.Urdf(); }
+        // two arms on a shaft that the side plates hold, a roller between them, and a stop in front of the hinge
+        cad.Parts = plain.ToList();
+        foreach (var (name, x) in new[] { ("Bar arm L", -120.0), ("Bar arm R", 114.0) })
+            Add(name, P(R), Box(new(x, 175, 190), new(x + 6, 185, 300)), 6000, C(4, Vec3.UnitX, new(x, 180, 200)), C(4, Vec3.UnitX, new(x, 180, 290)));
+        Add("Hinge shaft", P(R), Cyl(new(-150, 180, 200), Vec3.UnitX, 4, 300), 15000, C(4, Vec3.UnitX, new(-150, 180, 200)));
+        Add("Flap roller", P(R), Cyl(new(-110, 180, 290), Vec3.UnitX, 30, 220), 60000, C(30, Vec3.UnitX, new(-110, 180, 290)));
+        Add("Servo for bar", P(R), Box(new(-140, 100, 200), new(-120, 140, 240)), 30000);
+        Add("Hard stop", P(R), Cyl(new(-122, 205, 194), Vec3.UnitX, 5, 10), 800, C(5, Vec3.UnitX, new(-122, 205, 194)));
+        var barCad = new ExtractResult { Source = "selftest", Folder = ex, Parts = cad.Parts };
+        cad.Parts = before;
+        RobotConfig BarBot(string target = "offline") { var c = new Analyzer(barCad, log.Add).MakeConfig(Path.Combine(dir, "selftest.step"), "Self Test Bot", dir); c.Target = target; return c; }
+        Builder BarBuild(RobotConfig c) { var x = new Builder(c, barCad, log.Add); x.Build(); return x; }
+        var barCfg = BarBot();
+        var barBuild = BarBuild(barCfg);
+        var picked = BarBot(); picked.Mechanisms.FlipBarGroups = new();
+        new PartPicker(picked, barCad).Run(new() { ["flipbar-parts"] = "Bar arm L;Bar arm R", ["flipbar-degrees"] = "120" }, new StringReader(""));
         var expect = new List<(string, bool)>
         {
             ("four wheels found", cfg.Drive.Wheels.Count == 4),
             ("wheel names", string.Join(",", cfg.Drive.Wheels.Select(w => w.Position)) == "frontleft,frontright,backleft,backright"),
-            ("all mecanum, X pattern", cfg.Drive.Wheels.All(w => w.Mecanum) && cfg.Drive.Wheels.Select(w => w.RollerHand).SequenceEqual(new[] { "left", "right", "right", "left" })),
+            ("all mecanum, X pattern", cfg.Drive.Wheels.All(w => w.Mecanum) && cfg.Drive.Wheels.Select(w => w.RollerHand).SequenceEqual(new[] { "right", "left", "left", "right" })),
             ("a motor on each wheel axle", cfg.Drive.Wheels.All(w => w.MotorCoupling.StartsWith("direct"))),
             ("arm joint found on the shaft", cfg.Joints.Count == 1 && cfg.Joints[0].Enabled && Math.Abs(cfg.Joints[0].Axis[0]) > 0.99),
+            ("an intake roller spins, so it isn't a joint to swing, but arms and claws are", !Analyzer.IsDrivenJoint("intake_roller") && !Analyzer.IsDrivenJoint("Intake Spinner") && new[] { "arm", "intake", "Intake roller arm", "claw", "flip down roller bar" }.All(Analyzer.IsDrivenJoint)),
             ("arm sweep stops at the base plate", cfg.Joints.Count == 1 && Math.Min(Math.Abs(cfg.Joints[0].Lower ?? 180), Math.Abs(cfg.Joints[0].Upper ?? 180)) < 60),
+            ("questions: Enter gives a single shooter with a pollen intake", Answers("2") is "single - +Y front flywheel front none mecanum"),
+            ("questions: the answers are used", Answers("2", "2", "2", "2", "", "3", "2", "3", "180", "3") is "dual bar +Y back catapult turret -90..90 plain" && asked.Mechanisms.Blocker),
+            ("questions: Enter keeps saved answers", Again() is "dual bar +Y back catapult turret -90..90 plain"),
+            ("questions: turning the front moves the wheels", Answers("2", "1", "", "", "5", "2", "", "2") is "single - -Y front flywheel turret 360 mecanum" && asked.Drive.Wheels.Count == 4),
+            ("questions: a front along the up axis is ignored", Answers("2", "1", "1", "1", "6") is "single - +Y front flywheel front none mecanum"),
+            ("questions: no shooter, no intake", Answers("2", "", "", "", "", "6", "3") is "single - +Y none flywheel none none mecanum"),
+            ("questions: a wrong answer is asked again", Answers("2", "7", "x", "2") is "dual - +Y front flywheel front none mecanum"),
+            ("flags do the same", Flags("shooter", "dual", "flipbar", "yes", "intake", "back", "shooter-kind", "catapult", "turret", "-90..45", "wheels", "plain") is "dual bar +Y back catapult turret -90..45 plain"),
+            ("blocker: the flag works, and it is no unless somebody says so", Flags("blocker", "yes") is not "refused" && asked.Mechanisms.Blocker && Flags("flipbar", "yes") is not "refused" && !asked.Mechanisms.Blocker && Flags("blocker", "up") is "refused"),
+            ("motors: two on one motor plate are two motors", platedCfg.Drive.Wheels.Select(w => w.MotorGroup.Split('/').Last()).SequenceEqual(new[] { "goBILDA_5203_Motor_FL", "goBILDA_5203_Motor_FR", "goBILDA_5203_Motor_BL", "goBILDA_5203_Motor_BR" })),
+            ("wheels drawn the wrong way round are a warning, not a failure", platedCfg.Drive.Wheels[0].RollerHand == "left" && platedTests.Results.All(t => t.Verdict != Verdict.Fail) && platedTests.Results.Any(t => t.Name.Contains("X pattern") && t.Verdict == Verdict.Warn)),
+            ("blocker: the slides and the panel on them are found, but not the guide", Wall("offline").Mechanisms is { BlockerTravelMm: 160 } wm && string.Join(",", wm.BlockerGroups.Select(g => g.Split('/').Last()).OrderBy(x => x, StringComparer.Ordinal)) == "Honeycomb board,Lift slide L,Lift slide R"),
+            ("blocker: it slides offline, and is left alone on the website or without one", WallUrdf("offline") is var wu && wu.Contains("<blocker link=\"unitycomp_0\"") && wu.Contains("travel=\"160\"") && wu.Contains("name=\"blocker\" index=\"7\"") && !WallUrdf("website").Contains("blocker") && !WallUrdf("offline", false).Contains("blocker")),
+            ("flip-down bar: the arms, the roller on them, the hinge and the stop are found", barCfg.Mechanisms is { FlipBar: true, FlipBarSide: "front", FlipBarDegrees: > 60 and < 95 } bm && bm.FlipBarGroups.Count == 3 && bm.FlipBarGroups.Any(g => g.EndsWith("Flap roller")) && Math.Abs(bm.FlipBarPivotMm![1] - 180) < 0.1 && Math.Abs(bm.FlipBarPivotMm[2] - 200) < 0.1),
+            ("flip-down bar: it swings offline, and is left alone on the website or without one", barBuild.Urdf() is var bu && bu.Contains("<flipbar link=\"unitycomp_0\"") && bu.Contains("side=\"front\"") && bu.Contains("rollers=\"0 ") && barBuild.Bar!.Rollers.Count == 1 && !BarBuild(BarBot("website")).Urdf().Contains("flipbar") && !WallUrdf("offline").Contains("flipbar")),
+            ("flip-down bar: swinging takes its end forward and down", FlipBar.Swung(new(0, 0, 100), Vec3.Zero, "front", 90) is { X: > 99, Z: < 1 } && FlipBar.Swung(new(0, 0, 100), Vec3.Zero, "back", 90) is { X: < -99 } && FlipBar.Swung(new(0, 0, 100), Vec3.Zero, "left", 90) is { Y: > 99 }),
+            ("flip-down bar: parts and degrees can be chosen, and wrong ones are refused", picked.Mechanisms is { FlipBarDegrees: 120, FlipBarGroups.Count: 3 } && Flags("flipbar-degrees", "500") is "refused" && Flags("flipbar", "no", "flipbar-degrees", "90") is "refused"),
+            ("dual: each lane shoots from its own flywheel, nectar from the wide one", wu.Contains("<origin xyz=\"67 ") && wu.Contains("<origin xyz=\"-71.5 ")),
+            ("older flags still work", Flags("shooter", "dual", "pickup", "left", "shoot", "turret") is "dual - +Y left flywheel turret 360 mecanum"),
+            ("flags that disagree are refused", Flags("turret", "360", "shoot", "back") is "refused" && Flags("turret", "0") is "refused" && Flags("wheels", "omni") is "refused"),
+            ("turret ranges", Questions.TurretRange("270") is "-135..135" && Questions.TurretRange("-90 to 45") is "-90..45" && Questions.TurretRange("-180..180") is "360" && Questions.TurretRange("400") is null),
+            ("4 pieces at most", PlanOf("single", more: m => m.Holds = 9) is { Pollen: 4, Nectar: 0 } && PlanOf("dual") is { Pollen: 3, Nectar: 1 }),
+            ("a turret shoots one way, unless the game aims", PlanOf("single", "turret") is { Side: "front", ShotPush: > 0 } && PlanOf("single", "turret", m => m.Turret = "90..270") is { Side: "back" } && PlanOf("single", "turret", m => m.TurretAim = "game") is { ShotPush: < 0 }),
+            ("a catapult's higher shot still scores", PlanOf("single", more: m => m.ShooterKind = "catapult") is var cat && cat.ShotAngle > PlanOf("single").ShotAngle && new[] { 0.93, 1.03, 1.13 }.All(d => Mechanisms.Scores(d, cat.LaunchHeightM, cat.ShotSpeed, cat.ShotAngle, out _))),
+            ("single shooter takes pollen only", Urdf("single") is var one && one.Contains("pieces=\"Pollen\"") && !one.Contains("Nectar\"")),
+            ("dual shooter adds a nectar store and shooter", Urdf("dual") is var two && two.Contains("pieces=\"Pollen\"") && two.Contains("pieces=\"Nectar\"") && two.Contains("name=\"nectarShooter\" index=\"6\"")),
+            ("the turret, its middle and the way it faces are found", new Analyzer(turretCad, log.Add).MakeConfig(Path.Combine(dir, "selftest.step"), "Self Test Bot", dir).Mechanisms is { TurretGroups: ["SelfTestBot/Turret v1"], TurretPivotMm: [0, 40, _], TurretRestDegrees: 180 }),
+            ("a turret can turn, all the way or between its stops", Urdf("single", "turret", "360") is var full && full.Contains("rest=\"180\" lower=\"\" upper=\"\"") && full.Contains("name=\"turret\" index=\"6\"") && Urdf("dual", "turret", "-90..45") is var part && part.Contains("lower=\"-90\" upper=\"45\"") && part.Contains("name=\"turret\" index=\"7\"")),
+            ("which parts turn: picked by number", Parts($"{Number("Upper v3")},{Number("Part16")}\n2\n") is "Upper v3+Part16 0,40 180"),
+            ("which parts turn: a wrong number is asked again, Enter means can't tell", Parts($"99\nx\n{Number("Upper v3")}\n\n") is "Upper v3 0,40 0" && Parts("\n") is " - 0"),
+            ("which parts turn: flags", Parts("", "turret-parts", "upper v3;Part16", "turret-faces", "back") is "Upper v3+Part16 0,40 180" && Parts("", "turret-parts", "no such part") is "refused" && Parts("", "turret-parts", "Upper v3", "shoot", "left") is "refused"),
+            ("which parts turn: wheels aren't in the list", Number("Mecanum_Wheel_96mm_FL") is "0" && Number("Chassis") is not "0"),
+            ("a dual holds 4 in any mix", Urdf("dual") is var mix && System.Text.RegularExpressions.Regex.Matches(mix, "shared=\"4\"").Count == 2 && !Urdf("single").Contains("shared")),
+            ("a fixed shooter has nothing that turns", !Urdf("single").Contains("<turret") && !Urdf("single", "turret", "360", "front").Contains("<turret")),
+            ("website: fewer questions, Enter to all", Answers() is "single - +Y front flywheel front none mecanum" && asked.Target == "website"),
+            ("website: the answers are used", Answers("1", "", "3", "2", "4", "3") is "single - +Y back catapult front none plain" && asked.ForGame().Shoot == "left"),
+            ("website: Enter keeps saved answers", Again() is "single - +Y back catapult front none plain" && asked.ForGame().Shoot == "left"),
+            ("website: a turret and a dual shooter become one shooter that shoots one way", Site() is { Shooters: "single", Shoot: "front", Turret: "none" } && asked.Mechanisms is { Shooters: "dual", Shoot: "turret" } && Questions.WebsiteNotes(asked).Count == 4),
+            ("website: the way it shoots can be chosen, or follows the turret's range", Site("website-shoot", "right").Shoot is "right" && Site("turret", "90..270").Shoot is "back"),
+            ("website: nothing its game doesn't know", SiteUrdf() is var web && web.Contains("name=\"shooter\" index=\"5\"") && !new[] { "<turret", "hold_path", "pieces=", "shared=", "nectar", "<motor name=\"turret\"", "<!--" }.Any(x => web.Contains(x, StringComparison.OrdinalIgnoreCase))),
+            ("offline still gets the turret and the dual shooter", SiteUrdf("offline") is var off && off.Contains("<turret") && off.Contains("nectarShooter") && off.Contains("hold_path")),
             ("no failed tests", t.Results.All(r => r.Verdict != Verdict.Fail)),
             ("website folder check passes", check.Ok && check.Wheels == 4),
         };
