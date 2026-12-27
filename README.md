@@ -242,3 +242,13 @@ The website (`robotFiles.mjs`) and the game's importer read this. It matches wha
 | `Geometry.cs` | Vectors, boxes, meshes, STL read/write, mesh simplification, voxel grid. |
 | `samples/make_test_robot.py` | FreeCAD script that makes `samples/test_mecanum_bot.step` (and, with `SHOOTER=1`, `samples/test_shooter_bot.step`). |
 | `samples/expected output/` | What the program makes from each sample STEP file. |
+
+## License
+
+The code in this project is under the [MIT License](LICENSE), except for these three files, which contain or are based on other people's work and are not covered by it:
+
+* `src/RobotImporter/Resources/robotFiles.mjs` (from the Virtual Robot Simulator website)
+* `src/RobotImporter/GameFolder.cs` (based on `robotFiles.mjs`)
+* `src/RobotImporter/Mechanisms.cs` (based on `mechanisms.py` in [VRS-RobotImporter](https://github.com/VRS-RobotImporter/RobotImporter), mostly by Joshua Chen)
+
+The license does not cover the BioBuzz game, robot models made by others, or FreeCAD, which has its own license.
