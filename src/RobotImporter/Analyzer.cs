@@ -107,7 +107,8 @@ public sealed class Analyzer
     }
 
     /// <summary>Named like something that swings or slides. An "intake roller" isn't: it spins on its shaft, and its frame would hit the robot if it swung.</summary>
-    public static bool IsDrivenJoint(string name) => MechanismName.IsMatch(name) && (!SpinName.IsMatch(name) || SwingName.IsMatch(name));
+    static readonly Regex DriveName = new(@"pinion|\bgear|pulley|sprocket|belt|chain", RegexOptions.IgnoreCase); // "Slide pinion": it drives the slide, but isn't the slide
+    public static bool IsDrivenJoint(string name) => MechanismName.IsMatch(name) && !DriveName.IsMatch(name) && (!SpinName.IsMatch(name) || SwingName.IsMatch(name));
 
     /// <summary>Largest number of parts with nearly the same volume (rollers).</summary>
     static int CountSimilar(List<CadPart> parts)

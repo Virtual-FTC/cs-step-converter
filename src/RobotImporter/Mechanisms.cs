@@ -117,6 +117,7 @@ public static class Mechanisms
         public bool Dual;
         public List<Vec3> HoldPath = new(); // where held pieces sit, LUF mm, shooter end first
         public bool FoundChannel;
+        public string PocketsAre = "";      // "in the catapult's tray" when they sit in places of their own, not in a line
         public bool Website;                // for the website's older game
         public string TurretXml = "";       // the <turret> tag, for a game that can turn it
         public string TurretRange = "none";
@@ -132,7 +133,7 @@ public static class Mechanisms
     /// <param name="website">Leave out the settings only the newer offline game knows: where held pieces sit, and which pieces the intake takes.</param>
     /// <param name="turret">The point the turret turns about (robot frame, mm) and how many triangles of the body it is; null when it can't turn.</param>
     public static Plan Make(MechanismsConfig m, IEnumerable<Vec3> points, IEnumerable<Vec3> wheelCentres, Func<string, int, string> motorXml, (Vec3 pivot, int triangles)? turret = null, bool website = false, (int triangles, List<Box3> boxes) blocker = default,
-        (Vec3 at, double radius)? pollenLane = null, (Vec3 at, double radius)? nectarLane = null, BuiltBar? bar = null)
+        (Vec3 at, double radius)? pollenLane = null, (Vec3 at, double radius)? nectarLane = null, BuiltBar? bar = null, (List<Vec3> at, string what)? pockets = null)
     {
         var p = new Plan { Pickup = (m.Pickup ?? "none").ToLowerInvariant(), Shoot = (m.Shoot ?? "none").ToLowerInvariant(), Distance = (m.Distance ?? "medium").ToLowerInvariant() };
         if (p.Pickup != "none" && !Sides.Contains(p.Pickup)) { p.Problems.Add($"mechanisms.pickup \"{m.Pickup}\" must be front, back, left, right or none"); p.Pickup = "none"; }
@@ -214,6 +215,7 @@ public static class Mechanisms
         var (ic, isz) = IntakeBox(p.Lo, p.Hi, p.Pickup);
         p.HoldPath = RobotImporter.HoldPath.Make(shape, p.Lo, p.Hi, p.Pickup, holds, out p.FoundChannel);
         if (turretAxle is { } ta && p.HoldPath.Count > 0) p.HoldPath[0] = p.HoldPath[0] with { X = ta.X, Z = ta.Z }; // the next shot waits where the turret turns
+        if (pockets is { } own && !p.Dual && p.Shoot != Turret) { p.HoldPath = own.at.Select(Luf).ToList(); p.PocketsAre = own.what; }
         // two lanes: the next piece of each kind waits behind its own flywheel
         bool lanes = p.Dual && p.Shoot != Turret && pollenLane != null && nectarLane != null;
         Vec3 Waits((Vec3 at, double radius) lane, double ball)

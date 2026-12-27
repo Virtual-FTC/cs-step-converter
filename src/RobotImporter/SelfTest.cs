@@ -14,9 +14,10 @@ public static class SelfTest
         Directory.CreateDirectory(Path.Combine(ex, "parts"));
         var cad = new ExtractResult { Source = "selftest", Folder = ex };
 
+        int made = 0; // every part gets a file of its own, also when a test starts its list over
         void Add(string label, string[] path, Mesh m, double volume, params CadCylinder[] cyl)
         {
-            int id = cad.Parts.Count;
+            int id = made++;
             var stl = $"parts/part_{id}.stl";
             m.WriteBinaryStl(Path.Combine(ex, stl));
             var b = m.Bounds();
@@ -189,6 +190,33 @@ public static class SelfTest
         Add("Hard stop", P(R), Cyl(new(-122, 205, 194), Vec3.UnitX, 5, 10), 800, C(5, Vec3.UnitX, new(-122, 205, 194)));
         var barCad = new ExtractResult { Source = "selftest", Folder = ex, Parts = cad.Parts };
         cad.Parts = before;
+        // the same bar as one round part that isn't named a roller, run by a belt from the hinge; a second belt goes down to a motor
+        cad.Parts = barCad.Parts.Where(p => p.Label != "Flap roller").ToList();
+        Add("Intake bar", P(R), Cyl(new(-90, 180, 290), Vec3.UnitX, 60, 180), 60000, C(4, Vec3.UnitX, new(-90, 180, 290)));
+        Add("Belt pulley top", P(R), Cyl(new(95, 180, 290), Vec3.UnitX, 15, 8), 3000, C(4, Vec3.UnitX, new(95, 180, 290)));
+        Add("Belt pulley hinge", P(R), Cyl(new(95, 180, 200), Vec3.UnitX, 15, 8), 3000, C(4, Vec3.UnitX, new(95, 180, 200)));
+        Add("Drive belt up", P(R), Box(new(96, 165, 185), new(102, 195, 305)), 4000, C(12, Vec3.UnitX, new(96, 180, 200)), C(12, Vec3.UnitX, new(96, 180, 290)));
+        Add("Drive belt down", P(R), Box(new(80, 165, 105), new(86, 195, 215)), 4000, C(12, Vec3.UnitX, new(80, 180, 200)), C(12, Vec3.UnitX, new(80, 180, 120)));
+        var beltCad = new ExtractResult { Source = "selftest", Folder = ex, Parts = cad.Parts };
+        var beltCfg = new Analyzer(beltCad, log.Add).MakeConfig(Path.Combine(dir, "selftest.step"), "Self Test Bot", dir); beltCfg.Target = "offline";
+        var beltBuild = new Builder(beltCfg, beltCad, log.Add); beltBuild.Build(); beltBuild.Urdf();
+        string beltMoves = string.Join(",", beltCfg.Mechanisms.FlipBarGroups.Select(g => g.Split('/').Last()).OrderBy(x => x, StringComparer.Ordinal));
+        // a catapult's tray, and a plus-shaped carousel turned 45 degrees from the robot
+        cad.Parts = plain.ToList();
+        Add("Catapult tray", P(R, "Catapult"), Box(new(-148, 56, 116), new(148, 134, 162)), 90000);
+        var trayCad = new ExtractResult { Source = "selftest", Folder = ex, Parts = cad.Parts };
+        cad.Parts = plain.ToList();
+        Add("Four-pocket carousel", P(R), new Mesh { V = Box(new(-90, -3, 128), new(90, 3, 180)).V.Concat(Box(new(-3, -90, 128), new(3, 90, 180)).V).ToList() }, 60000, C(4, Vec3.UnitZ, new(0, 0, 128)));
+        var wheelCad = new ExtractResult { Source = "selftest", Folder = ex, Parts = cad.Parts };
+        cad.Parts = before;
+        string Held(ExtractResult c, string kind, string shooters = "single")
+        {
+            var k = new Analyzer(c, log.Add).MakeConfig(Path.Combine(dir, "selftest.step"), "Self Test Bot", dir);
+            (k.Target, k.Mechanisms.ShooterKind, k.Mechanisms.Shooters, k.Mechanisms.Pickup, k.Mechanisms.Shoot) = ("offline", kind, shooters, "front", "front");
+            var x = new Builder(k, c, log.Add); x.Build(); x.Urdf();
+            return x.Mech!.PocketsAre == "" ? "" : string.Join(";", x.Mech.HoldPath.Select(p => $"{Math.Round(p.X)} {Math.Round(p.Z)}"));
+        }
+        string inTray = Held(trayCad, "catapult"), inWheel = Held(wheelCad, "flywheel");
         RobotConfig BarBot(string target = "offline") { var c = new Analyzer(barCad, log.Add).MakeConfig(Path.Combine(dir, "selftest.step"), "Self Test Bot", dir); c.Target = target; return c; }
         Builder BarBuild(RobotConfig c) { var x = new Builder(c, barCad, log.Add); x.Build(); return x; }
         var barCfg = BarBot();
@@ -221,6 +249,11 @@ public static class SelfTest
             ("flip-down bar: it swings offline, and is left alone on the website or without one", barBuild.Urdf() is var bu && bu.Contains("<flipbar link=\"unitycomp_0\"") && bu.Contains("side=\"front\"") && bu.Contains("rollers=\"0 ") && barBuild.Bar!.Rollers.Count == 1 && !BarBuild(BarBot("website")).Urdf().Contains("flipbar") && !WallUrdf("offline").Contains("flipbar")),
             ("flip-down bar: swinging takes its end forward and down", FlipBar.Swung(new(0, 0, 100), Vec3.Zero, "front", 90) is { X: > 99, Z: < 1 } && FlipBar.Swung(new(0, 0, 100), Vec3.Zero, "back", 90) is { X: < -99 } && FlipBar.Swung(new(0, 0, 100), Vec3.Zero, "left", 90) is { Y: > 99 }),
             ("flip-down bar: parts and degrees can be chosen, and wrong ones are refused", picked.Mechanisms is { FlipBarDegrees: 120, FlipBarGroups.Count: 3 } && Flags("flipbar-degrees", "500") is "refused" && Flags("flipbar", "no", "flipbar-degrees", "90") is "refused"),
+            ("flip-down bar: the belt and pulleys on it swing too, but not the belt down to a motor", beltMoves is "Bar arm L,Bar arm R,Belt pulley hinge,Belt pulley top,Drive belt up,Intake bar"),
+            ("flip-down bar: a round bar pushes pieces like a roller, whatever its name", beltBuild.Bar is { Rollers.Count: 1 } bb && Math.Abs(bb.Rollers[0].Radius - 60) < 1),
+            ("a catapult holds its pieces side by side in the tray, and a flywheel robot doesn't", inTray.Split(';') is { Length: 4 } ts && ts.Select(t => t.Split(' ')[1]).Distinct().Count() == 1 && ts.Select(t => int.Parse(t.Split(' ')[0])).OrderBy(x => x).SequenceEqual(new[] { -111, -37, 37, 111 }) && Held(trayCad, "flywheel") == ""),
+            ("a carousel holds one piece in each pocket, between its walls", inWheel.Split(';') is { Length: 4 } ws4 && ws4.Select(t => t.Split(' ').Select(int.Parse).ToArray()).All(c => Math.Abs(c[0]) is > 35 and < 70 && Math.Abs(c[1]) is > 35 and < 70) && Held(wheelCad, "flywheel", "dual") == ""),
+            ("a slide's pinion isn't a joint", !Analyzer.IsDrivenJoint("Slide pinion") && !Analyzer.IsDrivenJoint("Bar arm gear") && Analyzer.IsDrivenJoint("Slide out frame")),
             ("dual: each lane shoots from its own flywheel, nectar from the wide one", wu.Contains("<origin xyz=\"67 ") && wu.Contains("<origin xyz=\"-71.5 ")),
             ("older flags still work", Flags("shooter", "dual", "pickup", "left", "shoot", "turret") is "dual - +Y left flywheel turret 360 mecanum"),
             ("flags that disagree are refused", Flags("turret", "360", "shoot", "back") is "refused" && Flags("turret", "0") is "refused" && Flags("wheels", "omni") is "refused"),

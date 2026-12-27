@@ -97,12 +97,16 @@ What the answers do in the game:
   finds its arms, what sits on them, the hinge and the stop, then asks "Which of these parts swing down as the flip-down bar?" and
   "How far does it swing down?". The CAD should show it folded up. Programs can use it as the motor `flipBar` (+ down, - up) when a
   motor is free. On the website it stays folded.
+  A belt that runs from the hinge to a roller on the arms swings too, with its pulleys. A round bar pushes pieces like a roller, even
+  if it is only named "Intake bar".
 * A blocker slides up in the game on this computer (December 25, 2026 or later), and pollen and nectar bounce off it. **B** key or gamepad
   **right trigger**: once to raise it, again to lower it. After the CAD file has been read, you pick the parts that slide and say how many
   inches they go up. The CAD should show it lowered. Programs can use it as the motor `blocker` (+ up, - down) when a motor is free.
   Other robots drive through it: only game pieces hit it. Older games, and the website, leave it down.
 * Pollen and nectar drawn in the CAD file (parts named that, the size of one) are left out of the robot.
-* A catapult shoots in a higher arc, still one piece at a time.
+* A catapult shoots in a higher arc, still one piece at a time. Its arm stays still in the game. In the offline game its pieces sit side by side in the
+  tray, when a part of the catapult is named like one (tray, cup, basket, bucket, cradle, scoop...).
+* A single shooter with a carousel (a part named carousel, spindexer or revolver) holds one piece in each pocket in the offline game.
 * A turret turns and aims by itself at the raised bin in the game on this computer (December 24, 2026 or later), within the range
   you give. To turn it by hand: G / T keys or D-pad right / left (dual shooter: Y / H keys, X button / left trigger); 2 seconds after
   you let go it aims by itself again. Programs can use it as the motor `turret`. The shot leaves the way the turret points, and
@@ -229,6 +233,7 @@ The website (`robotFiles.mjs`) and the game's importer read this. It matches wha
 | `Builder.cs` | Links, joints, meshes, masses; writes the URDF and STL files. |
 | `Mechanisms.cs` | Pick-up and shooting boxes, the shot's path, and their `<collider>` tags. |
 | `Questions.cs` | The questions, and the command-line flags that answer them. |
+| `Pockets.cs` | Where held pieces sit in a catapult's tray or a carousel's pockets. |
 | `HoldPath.cs` | Where held pieces sit inside the robot (`hold_path`). `RobotImporter holdpath <game folder>` adds it to a finished folder. |
 | `Tests.cs` | Structure, joint sweep, wheel, motor, gamepad, and pick-up/shooting tests. |
 | `GameFolder.cs` | The website's folder checks, ported from `Resources/robotFiles.mjs`. |

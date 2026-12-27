@@ -27,7 +27,14 @@ public static class FlipBar
 
     public static Vec3 Way(string side) => side switch { "back" => new(-1, 0, 0), "left" => new(0, 1, 0), "right" => new(0, -1, 0), _ => new(1, 0, 0) };
 
+    static readonly Regex Pulley = new(@"pulley|sprocket", RegexOptions.IgnoreCase);
+    static readonly Regex Belt = new(@"belt|chain", RegexOptions.IgnoreCase);
+
     public static bool IsRoller(CadPart p) => Roller.IsMatch(p.Label);
+
+    /// <summary>A bar that is named "Intake bar" but is as deep as it is high, wide, and has a shaft along its middle is a roller too.</summary>
+    public static bool IsRound(double deep, double high, double wide, double offAxis) =>
+        deep >= 40 && high >= 40 && Math.Abs(deep - high) <= 0.12 * Math.Max(deep, high) && wide >= Math.Max(deep, high) && offAxis <= 0.1 * Math.Max(deep, high);
 
     /// <summary>The parts named like a flip-down bar.</summary>
     public static List<CadPart> ByName(IEnumerable<CadPart> parts, Func<CadPart, string> path) =>
@@ -64,6 +71,14 @@ public static class FlipBar
         var moves = arms.ToList();
         foreach (var h in holes.Where(h => !Near(h, hinge)))
             moves.AddRange(rest.Where(x => !Outside(x.span) && !moves.Contains(x.p) && !Stays.IsMatch(x.p.Label) && x.lines.Any(l => Near(l, h))).Select(x => x.p));
+
+        // a belt that runs from the hinge to a roller on the arms swings too, with its pulleys; one that goes down to a motor stays
+        foreach (var b in rest.Where(x => Belt.IsMatch(x.p.Label) && !Pulley.IsMatch(x.p.Label) && !Outside(x.span)).ToList())
+        {
+            if (!b.lines.All(l => holes.Any(h => Near(l, h))) || !b.lines.Any(l => !Near(l, hinge))) continue;
+            moves.Add(b.p);
+            moves.AddRange(rest.Where(x => Pulley.IsMatch(x.p.Label) && !moves.Contains(x.p) && x.span.lo < b.span.hi && b.span.lo < x.span.hi && x.lines.Any(l => b.lines.Any(k => Near(l, k)))).Select(x => x.p));
+        }
 
         m.FlipBarGroups = moves.Select(p => p.FullPath).Distinct().ToList();
         double w = (arms.Min(a => Span(a).lo) + arms.Max(a => Span(a).hi)) / 2;

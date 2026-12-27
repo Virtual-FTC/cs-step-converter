@@ -54,7 +54,7 @@ public sealed class RobotTests
         var hp = m.HoldPath;
         bool inside = hp.Count >= m.Pollen && hp.All(q => q.X >= m.Lo.X && q.X <= m.Hi.X && q.Y >= 0 && q.Y <= m.Hi.Y && q.Z >= m.Lo.Z && q.Z <= m.Hi.Z);
         if (!m.Website) Add("Pick up / shoot", "Held pieces sit inside the robot", inside ? Verdict.Pass : Verdict.Fail,
-            $"{(m.FoundChannel ? "clear channel up to the turret found" : "no clear channel found, so the robot's middle is used")}: a low line from the {side}, and the next shot up at {(hp.Count > 0 ? hp[0].Y : 0):0} mm");
+            m.PocketsAre != "" ? $"each one {m.PocketsAre}" : $"{(m.FoundChannel ? "clear channel up to the turret found" : "no clear channel found, so the robot's middle is used")}: a low line from the {side}, and the next shot up at {(hp.Count > 0 ? hp[0].Y : 0):0} mm");
         if (cfg.Mechanisms.Holds < 1 || cfg.Mechanisms.Holds > 4)
             Add("Pick up / shoot", "Pieces held", Verdict.Warn, $"holds is {cfg.Mechanisms.Holds}, but a robot may hold 1 to 4 pieces; I used {m.Pollen + m.Nectar}");
 

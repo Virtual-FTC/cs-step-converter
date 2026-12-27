@@ -277,11 +277,11 @@ public sealed class Builder
         {
             var b = In(p);
             double wide = Math.Abs(way.X) > 0.5 ? b.Size.Y : b.Size.X, deep = Math.Abs(way.X) > 0.5 ? b.Size.X : b.Size.Y;
-            if (FlipBar.IsRoller(p) && Math.Max(deep, b.Size.Z) is >= 16 and <= 160)
+            var line = p.Cylinders.OrderByDescending(c => c.Area).FirstOrDefault(c => Math.Abs((Frame.ToRobot(c.PointV + c.AxisV) - Frame.ToRobot(c.PointV)).Dot(Vec3.UnitZ.Cross(way))) > 0.995);
+            var at = b.Center;
+            if (line != null) { var l = Frame.ToRobot(line.PointV); at = Math.Abs(way.X) > 0.5 ? new(l.X, at.Y, l.Z) : new(at.X, l.Y, l.Z); }
+            if ((FlipBar.IsRoller(p) || line != null && FlipBar.IsRound(deep, b.Size.Z, wide, (at - b.Center).Length)) && Math.Max(deep, b.Size.Z) is >= 16 and <= 160)
             {
-                var line = p.Cylinders.OrderByDescending(c => c.Area).FirstOrDefault(c => Math.Abs((Frame.ToRobot(c.PointV + c.AxisV) - Frame.ToRobot(c.PointV)).Dot(Vec3.UnitZ.Cross(way))) > 0.995);
-                var at = b.Center;
-                if (line != null) { var l = Frame.ToRobot(line.PointV); at = Math.Abs(way.X) > 0.5 ? new(l.X, at.Y, l.Z) : new(at.X, l.Y, l.Z); }
                 bar.Rollers.Add(new(at, Math.Max(deep, b.Size.Z) / 2, wide));
             }
             else if (Math.Max(b.Size.X, Math.Max(b.Size.Y, b.Size.Z)) >= 15) bar.Boxes.Add(b);
@@ -419,7 +419,8 @@ public sealed class Builder
         var wheelCentres = wheelJoints.Select(j => new Vec3(j.Pivot.X, j.Pivot.Y, wheelZ));
         Mech = Mechanisms.Make(cfg.ForGame(), shapePoints, wheelCentres,
             (name, slot) => $"\t<motor name=\"{name}\" index=\"{slot}\" brand=\"3\" ratio=\"20\"><override rpm=\"300\" torque=\"297.4\" encoder=\"560\"/><powered joints=\"\"/></motor>\n",
-            TurretTriangles > 0 ? (TurretPivot, TurretTriangles) : null, cfg.ForWebsite, (BlockerTriangles, BlockerBoxes), Lane(cfg.Mechanisms.PollenFlywheelMm), Lane(cfg.Mechanisms.NectarFlywheelMm), Bar);
+            TurretTriangles > 0 ? (TurretPivot, TurretTriangles) : null, cfg.ForWebsite, (BlockerTriangles, BlockerBoxes), Lane(cfg.Mechanisms.PollenFlywheelMm), Lane(cfg.Mechanisms.NectarFlywheelMm), Bar,
+            Pockets.Find(cfg.ForGame(), Frame, cad, p => cfg.Drive.Wheels.Any(w => w.Groups.Any(g => Analyzer.InGroup(p, g)))));
         foreach (var pr in Mech.Problems) Warnings.Add(pr);
         foreach (var mx in Mech.Motors) sb.Append(mx);
         var taken = new HashSet<int>(Enumerable.Range(4, Mech.Motors.Count));
