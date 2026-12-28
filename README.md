@@ -1,8 +1,17 @@
 # RobotImporter
 
-**Just want to use it?** Download the ready-made program for Windows, Linux or macOS from the [latest release](https://github.com/jweiland1/claudeimporter/releases/latest). You don't need to install anything else. Open `RobotImporterUI` for a window with buttons and a 3D view, or use `RobotImporter` in a terminal. It makes robots for the website or for the [offline BioBuzz game](https://github.com/VRS-RobotImporter/RobotImporter/releases/tag/biobuzz-webgl-v0.4.6).
+**Just want to use it?** Download the ready-made programs for Windows, Linux or macOS from the [latest release](https://github.com/Virtual-FTC/cs-step-converter/releases/latest). You don't need to install anything else.
 
-**Prefer windows and buttons to typing commands?** The [Robot Importer app](https://github.com/VRS-RobotImporter/RobotImporter/releases/tag/v0.2.0) (version 0.2.0 or newer) finds the same intake, shooter and moving parts.
+![RobotImporterUI with a converted robot: the questions on the left, the robot in 3D with its intake and shooter on the right, and the checks below it](docs/window-converted.png)
+
+There are two programs in the download:
+
+| Program | What it is |
+|---|---|
+| `RobotImporterUI` (on a Mac: `Robot Importer`) | A window with buttons and a 3D view. [How to use it](#with-the-window) |
+| `RobotImporter` | The converter itself, for a [terminal](#in-a-terminal) or a script. It works without the window; the window needs it. |
+
+It makes robots for the website or for the [offline BioBuzz game](https://github.com/VRS-RobotImporter/RobotImporter/releases/tag/biobuzz-webgl-v0.4.6). The [Robot Importer app](https://github.com/VRS-RobotImporter/RobotImporter/releases/tag/v0.2.0) (version 0.2.0 or newer) is the Python version; it finds the same intake, shooter and moving parts.
 
 A stand-alone C# program that turns an FTC robot's **STEP file** into a **game folder** for the
 Virtual Robot Simulator: <https://robotimporter.vrobotsim.online/configpage.html> → *Choose the folder it made*.
@@ -62,12 +71,31 @@ After that, `dotnet run` in `src/RobotImporter` works too on Windows and macOS. 
 
 ## Use
 
-With a window: open `RobotImporterUI` (on a Mac: `Robot Importer`), and choose or drop your STEP file. The robot appears in 3D, with its wheels and moving parts in colour
-and an arrow to its front. If the arrow is wrong, press another direction under **Which way does its front point in the CAD?**; the one it worked out is already pressed. Answer what you know and press **Convert**. The view then shows the converted robot, with the pick-up and shooting boxes and the held pieces;
-sliders move its joints, turret, blocker and flip-down bar. It's saved in a folder of its own next to the STEP file, unless you change **Save in**.
-**Look at a game folder…** shows a robot that was made earlier. The window is optional: it runs the `RobotImporter` program, which has to be in the same folder.
+### With the window
 
-In a terminal:
+Extract the download and keep its files together: `RobotImporterUI` runs the `RobotImporter` program beside it. Then open `RobotImporterUI` (on a Mac: `Robot Importer`).
+
+The programs aren't signed. If Windows says it "protected your PC", click *More info* > *Run anyway*. On a Mac, first run
+`xattr -dr com.apple.quarantine` on the extracted folder.
+
+![RobotImporterUI with a CAD file: the robot in 3D, with blue wheels, an orange arm and an arrow to its front](docs/window-cad-file.png)
+
+1. **Choose your STEP file**, or drop it on the window. The robot appears in 3D, with the wheels and moving parts it found in colour. A big file can take a few minutes;
+   you can answer the questions while it's being read.
+2. **Check the arrow.** It has to point to the robot's front. If it doesn't, press another direction under *Which way does its front point in the CAD?*
+   The one worked out from the CAD file is already pressed.
+3. **Choose the file version:** v1 for the offline game, v0 for the website. The **?** shows the difference.
+4. **Answer what you know**, and leave the rest at *Not sure*.
+5. **Press Convert.** The view changes to the converted robot, with the pick-up and shooting boxes and the held pieces. Sliders move its joints, turret,
+   blocker and flip-down bar, and *CAD file* / *Converted* switches between the two.
+6. **Read the checks** below it. Something wrong? Change your answers and press Convert again. *If it picks the wrong parts* lets you name the right ones.
+
+The robot is saved in the folder under *Save in*: `MyRobot import`, next to the STEP file, unless you change it. *Show the game folder* opens what goes into the game.
+*Look at a game folder…* shows a robot that was made earlier.
+
+To look around, drag to turn the robot and scroll to zoom, or press *Front*, *Side*, *Back* or *Top*.
+
+### In a terminal
 
 ```
 RobotImporter MyRobot.step --name "Team 1234 Bot"
@@ -163,6 +191,8 @@ RobotImporter selftest                                 a built-in test robot
 The exit code is 0 when every test passed and 2 when one failed, so it can be used in scripts.
 
 ### Put it in the game
+
+For the website, convert the robot with file version **v0**. For the offline game, use **v1** and see the next part.
 
 1. Open <https://robotimporter.vrobotsim.online/configpage.html> (home page → **My Robots**).
 2. Under **2 Choose the folder it made**, choose or drop the game folder. The page says *Ready: 4 wheels, … MB*.
