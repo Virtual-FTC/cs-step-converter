@@ -57,7 +57,7 @@ public static class Questions
     static string[] Values((string value, string text)[] c) => c.Select(x => x.value).ToArray();
 
     public static bool AnyFlag(Dictionary<string, string> opts) =>
-        opts.ContainsKey("turret") || opts.ContainsKey("pickup") || opts.ContainsKey("turret-parts") || opts.ContainsKey("shooter-parts") || opts.ContainsKey("blocker-parts") || opts.ContainsKey("blocker-travel") || opts.ContainsKey("flipbar-parts") || opts.ContainsKey("flipbar-degrees") || Allowed.Keys.Any(opts.ContainsKey);
+        opts.ContainsKey("held") || opts.ContainsKey("turret") || opts.ContainsKey("pickup") || opts.ContainsKey("turret-parts") || opts.ContainsKey("shooter-parts") || opts.ContainsKey("blocker-parts") || opts.ContainsKey("blocker-travel") || opts.ContainsKey("flipbar-parts") || opts.ContainsKey("flipbar-degrees") || Allowed.Keys.Any(opts.ContainsKey);
 
     public static bool Interactive(Dictionary<string, string> opts) =>
         !opts.ContainsKey("yes") && !AnyFlag(opts) && (opts.ContainsKey("ask") || !Console.IsInputRedirected);
@@ -84,6 +84,7 @@ public static class Questions
             if (opts.GetValueOrDefault("flipbar") == "no") throw new InvalidDataException("--flipbar no doesn't go with --flipbar-parts or --flipbar-degrees");
             opts["flipbar"] = "yes";
         }
+        if (opts.TryGetValue("held", out var held)) Held(held);
         bool turret = opts.TryGetValue("turret", out t) && t != "none";
         var shoot = opts.GetValueOrDefault("shoot");
         if (turret && shoot is not (null or Auto or Mechanisms.Turret)) throw new InvalidDataException($"--turret {t} and --shoot {shoot} don't go together: a turret isn't fixed to one side");
@@ -95,6 +96,17 @@ public static class Questions
         }
         if (turret) opts["shoot"] = Mechanisms.Turret;
         if (opts.GetValueOrDefault("shooter-kind") == "none") opts["shoot"] = "none";
+    }
+
+    /// <summary>"forward,left,up;…" in mm, one for each held piece. null for auto.</summary>
+    public static List<double[]>? Held(string s)
+    {
+        if (s.Trim().Equals(Auto, StringComparison.OrdinalIgnoreCase)) return null;
+        var l = s.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(p => p.Split(',').Select(n => double.TryParse(n.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var v) && Math.Abs(v) < 1000 ? v : double.NaN).ToArray()).ToList();
+        if (l.Count is < 1 or > MostPieces || l.Any(p => p.Length != 3 || p.Any(double.IsNaN)))
+            throw new InvalidDataException($"--held must be auto, or forward,left,up in mm for each piece with ; between them, {MostPieces} at most, such as \"60,0,130;60,75,130\"");
+        return l;
     }
 
     /// <summary>How far a bar swings: 10 to 200 degrees; null when it isn't.</summary>
@@ -169,7 +181,7 @@ public static class Questions
             else
             {
             var was = Normal("turret", "none");
-            var way = Normal("shoot", guess?.Mechanisms.Shoot ?? Auto);
+            var way = Normal("shoot", guess is { Mechanisms.ShootSure: true } g ? g.Mechanisms.Shoot : Auto);
             if (way == Mechanisms.Turret) way = was is "none" or "360" ? "360" : Part;
             if (way == "none") way = "front";
             way = Pick(input, Q("Does it shoot from a turret or in a fixed direction?"), Aim, way);
@@ -242,7 +254,7 @@ public static class Questions
         {
             ["target"] = cfg.ForWebsite ? "website" : "offline", ["website-shoot"] = m.WebsiteShoot,
             ["shooter"] = m.Shooters, ["flipbar"] = m.FlipBar ? "yes" : "no", ["blocker"] = m.Blocker ? "yes" : "no", ["front"] = cfg.ForwardAxis, ["intake"] = m.Pickup,
-            ["shooter-kind"] = m.Shoot == "none" ? "none" : m.ShooterKind, ["shoot"] = m.Shoot, ["turret"] = Mechanisms.TurretOf(m), ["wheels"] = WheelKind(cfg),
+            ["shooter-kind"] = m.Shoot == "none" ? "none" : m.ShooterKind, ["shoot"] = m.ShootSure ? m.Shoot : Auto, ["turret"] = Mechanisms.TurretOf(m), ["wheels"] = WheelKind(cfg),
         };
     }
 
@@ -286,9 +298,10 @@ public static class Questions
         var kind = Answer("shooter-kind");
         if (kind is not (null or "none")) m.ShooterKind = kind;
         m.TurretAim = Answer("turret-aim") ?? m.TurretAim;
-        m.Shoot = Answer("shoot") ?? m.Shoot;
-        if (m.Shoot == "none" && kind is not (null or "none") && Answer("shoot") == null) m.Shoot = "front"; // it has one, so it shoots somewhere
-        if (Answer("turret") == "none" && m.Shoot == Mechanisms.Turret) m.Shoot = "front";
+        if (Answer("shoot") is { } side) (m.Shoot, m.ShootSure) = (side, true);
+        if (opts.TryGetValue("held", out var held)) m.HeldMm = Held(held);
+        if (m.Shoot == "none" && kind is not (null or "none") && Answer("shoot") == null) (m.Shoot, m.ShootSure) = ("front", false); // it has one, so it shoots somewhere
+        if (Answer("turret") == "none" && m.Shoot == Mechanisms.Turret) (m.Shoot, m.ShootSure) = ("front", false);
         m.Turret = m.Shoot != Mechanisms.Turret ? "none" : Answer("turret") ?? Mechanisms.TurretOf(m);
         if (m.Pickup == "none") { m.Shoot = "none"; m.Turret = "none"; }
         if (Answer("wheels") is { } wheels)

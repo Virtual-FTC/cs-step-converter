@@ -38,6 +38,8 @@ public static class Program
           --shooter-kind <kind>   flywheel, catapult or none (default flywheel)
           --turret <range>        none, 360, degrees in all such as 180, or from..to such as -90..45 (0 = front, + = left)
           --shoot <side>          front, back, left, right, turret or none: which way a fixed shooter points
+          --held "f,l,up;..."     where held pieces sit in the offline game, in mm: forward and left of the robot's middle, and up from
+                                  the floor. The first one is shot first. auto: work it out (default). report.md lists the places
           --wheels mecanum|plain  the drive wheels
           --turret-aim <how>      auto: the turret turns and aims in the game (default). front: it shoots one fixed way.
                                   game: the older way, for a game that aims turrets by itself
@@ -152,8 +154,8 @@ public static class Program
             var fresh = new Analyzer(cad, Console.WriteLine).MakeConfig(cfg.StepFile, cfg.RobotName, cfg.OutputFolder, front);
             fresh.FreecadPath = cfg.FreecadPath;
             var (was, now) = (cfg.Mechanisms, fresh.Mechanisms); // the answers that don't depend on the front
-            (now.Shooters, now.ShooterKind, now.FlipBar, now.FlipBarGroups, now.FlipBarPivotMm, now.FlipBarSide, now.FlipBarDegrees, now.Blocker, now.BlockerGroups, now.BlockerTravelMm, now.Distance, now.Holds, now.NectarHolds, now.TurretAim) =
-                (was.Shooters, was.ShooterKind, was.FlipBar, was.FlipBarGroups, was.FlipBarPivotMm, was.FlipBarSide, was.FlipBarDegrees, was.Blocker, was.BlockerGroups, was.BlockerTravelMm, was.Distance, was.Holds, was.NectarHolds, was.TurretAim);
+            (now.Shooters, now.ShooterKind, now.FlipBar, now.FlipBarGroups, now.FlipBarPivotMm, now.FlipBarSide, now.FlipBarDegrees, now.Blocker, now.BlockerGroups, now.BlockerTravelMm, now.Distance, now.Holds, now.NectarHolds, now.HeldMm, now.TurretAim) =
+                (was.Shooters, was.ShooterKind, was.FlipBar, was.FlipBarGroups, was.FlipBarPivotMm, was.FlipBarSide, was.FlipBarDegrees, was.Blocker, was.BlockerGroups, was.BlockerTravelMm, was.Distance, was.Holds, was.NectarHolds, null, was.TurretAim); // held places are measured from the front, so they start over
             if (cfg.Drive.Wheels.Count > 0) // what kind of wheels it has doesn't depend on the front either
             {
                 bool mecanum = cfg.Drive.Wheels.All(w => w.Mecanum);
@@ -243,6 +245,7 @@ public static class Program
         var notes = Questions.WebsiteNotes(cfg);
         foreach (var n1 in notes) Console.WriteLine(n1);
         if (notes.Count > 0) Console.WriteLine();
+        foreach (var r in t.Results.Where(r => r.Verdict == Verdict.Warn && r.Name is RobotTests.WayName or RobotTests.HeldName)) Console.WriteLine($"PLEASE CHECK: {r.Detail}\n");
         Console.WriteLine($"Game folder: {folder}");
         Console.WriteLine($"Report:      {report}");
         Console.WriteLine(fails == 0

@@ -29,6 +29,7 @@ public sealed class RobotTests
     // ------------------------------------------------------------------ picking up and shooting
 
     public readonly List<string> MechanismTable = new();
+    public const string HeldName = "Held pieces sit inside the robot", WayName = "Which way it shoots";
 
     void TestMechanisms()
     {
@@ -53,8 +54,16 @@ public sealed class RobotTests
         MechanismTable.Add($"| Intake | {side} | {m.Intake.Size.X:0} × {m.Intake.Size.Y:0} × {m.Intake.Size.Z:0} mm | motor 4 \"intake\" (R / F keys) |");
         var hp = m.HoldPath;
         bool inside = hp.Count >= m.Pollen && hp.All(q => q.X >= m.Lo.X && q.X <= m.Hi.X && q.Y >= 0 && q.Y <= m.Hi.Y && q.Z >= m.Lo.Z && q.Z <= m.Hi.Z);
-        if (!m.Website) Add("Pick up / shoot", "Held pieces sit inside the robot", inside ? Verdict.Pass : Verdict.Fail,
-            m.PocketsAre != "" ? $"each one {m.PocketsAre}" : $"{(m.FoundChannel ? "clear channel up to the turret found" : "no clear channel found, so the robot's middle is used")}: a low line from the {side}, and the next shot up at {(hp.Count > 0 ? hp[0].Y : 0):0} mm");
+        if (!m.Website)
+        {
+            bool line = !m.FoundChannel && !m.FoundSpace && !m.OwnPlaces && m.PocketsAre == "";
+            string how = m.OwnPlaces ? "in the places from heldMm" : m.PocketsAre != "" ? $"each one {m.PocketsAre}"
+                : m.FoundChannel ? $"clear channel up to the turret found: a low line from the {side}, and the next shot up at {(hp.Count > 0 ? hp[0].Y : 0):0} mm"
+                : m.FoundSpace ? "in the open space between the intake and the shooter"
+                : "I couldn't find an open space or channel for held pieces, so they sit in a line through the robot's middle and may show inside solid parts";
+            string where = string.Join(";", hp.Take(cfg.Mechanisms.Holds).Select(q => $"{q.Z:0},{q.X:0},{q.Y:0}"));
+            Add("Pick up / shoot", HeldName, !inside ? Verdict.Fail : line ? Verdict.Warn : Verdict.Pass, $"{how}. Places now (forward,left,up mm): {where}. To move them, run again with --held \"{where}\" and your own numbers");
+        }
         if (cfg.Mechanisms.Holds < 1 || cfg.Mechanisms.Holds > 4)
             Add("Pick up / shoot", "Pieces held", Verdict.Warn, $"holds is {cfg.Mechanisms.Holds}, but a robot may hold 1 to 4 pieces; I used {m.Pollen + m.Nectar}");
 
@@ -64,6 +73,8 @@ public sealed class RobotTests
             Add("Pick up / shoot", "Shooter", Verdict.Pass, "no shooter (mechanisms.shoot is none): the robot picks up and carries pieces");
             return;
         }
+        if (!cfg.Mechanisms.ShootSure && Mechanisms.Sides.Contains(m.Shoot) && !(m.Website && Mechanisms.Sides.Contains(cfg.Mechanisms.WebsiteShoot)))
+            Add("Pick up / shoot", WayName, Verdict.Warn, $"I'm not sure which way this robot shoots. I guessed {m.Side}. Check it, then run again with --shoot front, back, left or right");
         bool above = m.Shooter.Centre.Y > m.Hi.Y;
         Add("Pick up / shoot", "Shooter box is above the robot", above ? Verdict.Pass : Verdict.Fail,
             $"launch point {m.Shooter.Centre.Y:0} mm up, the robot is {m.Hi.Y:0} mm tall, so pieces can't hit it on the way out");

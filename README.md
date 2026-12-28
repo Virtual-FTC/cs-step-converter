@@ -67,6 +67,7 @@ usual answer:
 | Where is the intake: front, back, left side or right side? | `--intake front\|back\|left\|right\|none` | work it out from the part names |
 | What kind of shooter: flywheel or catapult? | `--shooter-kind flywheel\|catapult\|none` | flywheel |
 | Does it shoot from a turret or in a fixed direction? (offline) | `--turret none\|360\|180\|-90..45`, `--shoot front\|back\|left\|right` | work it out from the part names |
+| Where do held pieces sit? (never asked; only if they look wrong in the game) | `--held "forward,left,up;..."` in mm, first shot first, or `--held auto` | worked out from the CAD; the test report prints the places used |
 | Which way should it shoot? If it has a turret, choose the way the turret should point. (website) | `--website-shoot front\|back\|left\|right` | a fixed shooter's own side; the front for a turret |
 | What drive wheels does it use: mecanum or plain wheels? | `--wheels mecanum\|plain` | work it out from the CAD |
 

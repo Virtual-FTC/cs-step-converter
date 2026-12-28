@@ -15,8 +15,12 @@ public static class HoldPath
     const double Sideways = 60;                        // how far from the robot's middle line a channel may be
 
     /// <summary>Points in the LUF frame (+X left, +Y up, +Z front), mm. `tri` holds three LUF vertices per triangle.</summary>
-    public static List<Vec3> Make(IReadOnlyList<Vec3> tri, Vec3 lo, Vec3 hi, string pickup, int holds, out bool foundChannel)
+    public static List<Vec3> Make(IReadOnlyList<Vec3> tri, Vec3 lo, Vec3 hi, string pickup, int holds, out bool foundChannel) => Make(tri, lo, hi, pickup, holds, null, out foundChannel, out _);
+
+    /// <summary>`shooter`: where the shooter is. With no clear channel, the pieces go in the open space between it and the intake.</summary>
+    public static List<Vec3> Make(IReadOnlyList<Vec3> tri, Vec3 lo, Vec3 hi, string pickup, int holds, Vec3? shooter, out bool foundChannel, out bool foundSpace)
     {
+        foundSpace = false;
         double midX = (lo.X + hi.X) / 2, midZ = (lo.Z + hi.Z) / 2;
         double cx = midX, cz = midZ, top = hi.Y - 2 * BallRadius;
         foundChannel = FindColumn(tri, lo, hi, out var fx, out var fz, out var fTop, out var solid);
@@ -34,6 +38,7 @@ public static class HoldPath
         };
         Vec3 inward = pickup switch { "back" => new(0, 0, 1), "left" => new(-1, 0, 0), "right" => new(1, 0, 0), _ => new(0, 0, -1) };
         double across = pickup is "left" or "right" ? hi.X - lo.X : hi.Z - lo.Z;
+        if (!foundChannel && shooter is { } to && solid != null && InSpace(solid, lo, hi, to, end with { Y = BallRadius + 30 }, holds) is { } open) { foundSpace = true; return open; }
         int queued = Math.Max(0, holds - 1);
         double toTurret = (new Vec3(cx, 0, cz) - end).Dot(inward), length = Math.Max(0, queued - 1) * Spacing;
         // a turret close to the intake leaves no room before it: the line then runs on underneath
@@ -52,6 +57,51 @@ public static class HoldPath
                 if (Clear(solid, 3, (int)((p.X - lo.X) / Cell), (int)((y - lo.Y) / Cell), (int)((p.Z - lo.Z) / Cell))) return p with { Y = y };
             return p with { Y = BallRadius + 10 };
         }
+    }
+
+    /// <summary>
+    /// Places in a hopper: open, with a floor below and walls around, each piece next to the one before it. The first is the closest to
+    /// the shooter; the rest lead back to the intake. Null when the pieces don't all fit.
+    /// </summary>
+    static List<Vec3>? InSpace(bool[,,] solid, Vec3 lo, Vec3 hi, Vec3 shooter, Vec3 intake, int holds)
+    {
+        int nx = solid.GetLength(0), ny = solid.GetLength(1), nz = solid.GetLength(2);
+        Vec3 At(int x, int y, int z) => new(lo.X + (x + 0.5) * Cell, lo.Y + (y + 0.5) * Cell, lo.Z + (z + 0.5) * Cell);
+        bool Hit(int x, int y, int z, int dx, int dy, int dz, int far)
+        {
+            for (int i = 0; i < far; i++) { x += dx; y += dy; z += dz; if (x < 0 || y < 0 || z < 0 || x >= nx || y >= ny || z >= nz) return false; if (solid[x, y, z]) return true; }
+            return false;
+        }
+        for (int r = 3; r >= 2; r--)
+        {
+            var spots = new List<Vec3>();
+            int edge = (int)(BallRadius / Cell);
+            for (int x = edge; x < nx - edge; x++) for (int y = edge; y < ny - edge; y++) for (int z = edge; z < nz - edge; z++)
+            {
+                if (solid[x, y, z] || !Clear(solid, r, x, y, z) || !Hit(x, y, z, 0, -1, 0, 12)) continue; // a floor within reach
+                int walls = (Hit(x, y, z, 1, 0, 0, nx) ? 1 : 0) + (Hit(x, y, z, -1, 0, 0, nx) ? 1 : 0) + (Hit(x, y, z, 0, 0, 1, nz) ? 1 : 0) + (Hit(x, y, z, 0, 0, -1, nz) ? 1 : 0);
+                if (walls >= 3) spots.Add(At(x, y, z));
+            }
+            bool Open(Vec3 a, Vec3 b)
+            {
+                for (double t = 0.25; t < 1; t += 0.25) { var q = a + (b - a) * t; if (!Clear(solid, 1, (int)((q.X - lo.X) / Cell), (int)((q.Y - lo.Y) / Cell), (int)((q.Z - lo.Z) / Cell))) return false; }
+                return true;
+            }
+            foreach (var first in spots.OrderBy(s => (s - shooter).Length).Take(400).Where((_, i) => i % 10 == 0))
+            {
+                var path = new List<Vec3> { first };
+                while (path.Count < holds)
+                {
+                    var last = path[^1];
+                    var next = spots.Where(s => (s - last).Length <= Spacing * 1.35 && path.All(q => (s - q).Length >= 2 * BallRadius) && Open(last, s))
+                        .OrderBy(s => (s - intake).Length + (s - last).Length + 0.3 * Math.Abs(s.X - (lo.X + hi.X) / 2)).Cast<Vec3?>().FirstOrDefault();
+                    if (next is not { } n) break;
+                    path.Add(n);
+                }
+                if (path.Count == holds) return path.OrderBy(q => (q - first).Length).ToList();
+            }
+        }
+        return null;
     }
 
     /// <summary>A dual-shooter robot keeps nectar apart: up near the top, about half way along the pollen line.</summary>

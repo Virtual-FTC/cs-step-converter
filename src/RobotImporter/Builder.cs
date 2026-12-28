@@ -307,6 +307,16 @@ public sealed class Builder
         return turns;
     }
 
+    /// <summary>The middle of the shooter's wheels, or of all its parts when none is called a wheel (robot frame, mm). Null when no part is named like a shooter.</summary>
+    Vec3? ShooterAt()
+    {
+        var names = cfg.Mechanisms.ShooterParts;
+        var parts = cad.Parts.Where(p => names.Any(g => Analyzer.InGroup(p, g))).ToList();
+        var round = parts.Where(p => System.Text.RegularExpressions.Regex.IsMatch(p.Label, "wheel", System.Text.RegularExpressions.RegexOptions.IgnoreCase)).ToList();
+        if (round.Count > 0) parts = round;
+        return parts.Count == 0 ? null : Frame.ToRobot(Analyzer.BoxOf(parts).Center);
+    }
+
     (Vec3 at, double radius)? Lane(double[]? flywheel) => flywheel is { Length: 4 } f ? (Frame.ToRobot(Vec3.From(f)), f[3]) : null;
 
     public Vec3 DirToRobot(Vec3 cadDir) => Frame.DirToRobot(cadDir);
@@ -420,7 +430,7 @@ public sealed class Builder
         Mech = Mechanisms.Make(cfg.ForGame(), shapePoints, wheelCentres,
             (name, slot) => $"\t<motor name=\"{name}\" index=\"{slot}\" brand=\"3\" ratio=\"20\"><override rpm=\"300\" torque=\"297.4\" encoder=\"560\"/><powered joints=\"\"/></motor>\n",
             TurretTriangles > 0 ? (TurretPivot, TurretTriangles) : null, cfg.ForWebsite, (BlockerTriangles, BlockerBoxes), Lane(cfg.Mechanisms.PollenFlywheelMm), Lane(cfg.Mechanisms.NectarFlywheelMm), Bar,
-            Pockets.Find(cfg.ForGame(), Frame, cad, p => cfg.Drive.Wheels.Any(w => w.Groups.Any(g => Analyzer.InGroup(p, g)))));
+            Pockets.Find(cfg.ForGame(), Frame, cad, p => cfg.Drive.Wheels.Any(w => w.Groups.Any(g => Analyzer.InGroup(p, g)))), ShooterAt());
         foreach (var pr in Mech.Problems) Warnings.Add(pr);
         foreach (var mx in Mech.Motors) sb.Append(mx);
         var taken = new HashSet<int>(Enumerable.Range(4, Mech.Motors.Count));

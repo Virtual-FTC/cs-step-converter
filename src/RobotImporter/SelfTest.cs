@@ -217,6 +217,49 @@ public static class SelfTest
             return x.Mech!.PocketsAre == "" ? "" : string.Join(";", x.Mech.HoldPath.Select(p => $"{Math.Round(p.X)} {Math.Round(p.Z)}"));
         }
         string inTray = Held(trayCad, "catapult"), inWheel = Held(wheelCad, "flywheel");
+        // a hood: a thin plate that stands up, then leans along +X or -X (robot frame)
+        List<Vec3> HoodPlate(int lean)
+        {
+            Vec3[] at = { new(0, 0, 200), new(0, 0, 240), new(lean * 12, 0, 270), new(lean * 30, 0, 300) };
+            var v = new List<Vec3>();
+            foreach (double off in new[] { 0.0, 3.0 })
+                for (int i = 0; i + 1 < at.Length; i++)
+                {
+                    Vec3 o = new(off, 0, 0), w = new(0, 80, 0), a = at[i] + o, b2 = at[i + 1] + o;
+                    v.AddRange(new[] { a, a + w, b2, a + w, b2 + w, b2 });
+                }
+            return v;
+        }
+        // a shooter on the left of the robot, with a hood that leans back or with none (this robot's front is +Y, so left is -X)
+        string Way(bool hood, string? typed = null, string? flag = null)
+        {
+            cad.Parts = plain.ToList();
+            Add("Shooter wheel", P(R, "Shooter"), Cyl(new(-150, 0, 300), Vec3.UnitX, 38, 40), 200000);
+            if (hood) Add("Shooter hood", P(R, "Shooter"), new Mesh { V = HoodPlate(-1).Select(p => new Vec3(-p.Y - 100, p.X, p.Z)).ToList() }, 90000);
+            var c = new Analyzer(cad, log.Add).MakeConfig(Path.Combine(dir, "selftest.step"), "Self Test Bot", dir);
+            c.Target = "offline";
+            var opts = new Dictionary<string, string>();
+            if (typed != null) opts["asked"] = "";
+            if (flag != null) opts["shoot"] = flag;
+            c = Questions.Apply(c, opts, _ => c);
+            new PartPicker(c, cad).Run(opts, new StringReader(typed ?? ""));
+            cad.Parts = before;
+            return $"{c.Mechanisms.Shoot} {c.Mechanisms.ShootSure}";
+        }
+        // an open box to hold pieces, 200 mm wide, with a shooter wheel at its back
+        Mechanisms.Plan Hopper()
+        {
+            cad.Parts = plain.Where(p => !p.Label.StartsWith("Arm")).ToList();
+            foreach (var (name, a, z) in new[] { ("Hopper wall L", new Vec3(-103, -100, 100), new Vec3(-100, 100, 260)), ("Hopper wall R", new Vec3(100, -100, 100), new Vec3(103, 100, 260)),
+                ("Hopper wall F", new Vec3(-100, 100, 100), new Vec3(100, 103, 260)), ("Hopper wall B", new Vec3(-100, -103, 100), new Vec3(100, -100, 260)) }) Add(name, P(R), Box(a, z), 90000);
+            Add("Shooter wheel", P(R, "Shooter"), Cyl(new(-20, -150, 230), Vec3.UnitX, 38, 40), 200000);
+            var c = new Analyzer(cad, log.Add).MakeConfig(Path.Combine(dir, "selftest.step"), "Self Test Bot", dir);
+            c.Target = "offline";
+            var x = new Builder(c, cad, log.Add); x.Build(); x.Urdf();
+            cad.Parts = before;
+            return x.Mech!;
+        }
+        var hopper = Hopper();
         RobotConfig BarBot(string target = "offline") { var c = new Analyzer(barCad, log.Add).MakeConfig(Path.Combine(dir, "selftest.step"), "Self Test Bot", dir); c.Target = target; return c; }
         Builder BarBuild(RobotConfig c) { var x = new Builder(c, barCad, log.Add); x.Build(); return x; }
         var barCfg = BarBot();
@@ -252,6 +295,11 @@ public static class SelfTest
             ("flip-down bar: the belt and pulleys on it swing too, but not the belt down to a motor", beltMoves is "Bar arm L,Bar arm R,Belt pulley hinge,Belt pulley top,Drive belt up,Intake bar"),
             ("flip-down bar: a round bar pushes pieces like a roller, whatever its name", beltBuild.Bar is { Rollers.Count: 1 } bb && Math.Abs(bb.Rollers[0].Radius - 60) < 1),
             ("a catapult holds its pieces side by side in the tray, and a flywheel robot doesn't", inTray.Split(';') is { Length: 4 } ts && ts.Select(t => t.Split(' ')[1]).Distinct().Count() == 1 && ts.Select(t => int.Parse(t.Split(' ')[0])).OrderBy(x => x).SequenceEqual(new[] { -111, -37, 37, 111 }) && Held(trayCad, "flywheel") == ""),
+            ("the way it shoots: the top of the hood decides, not the side the shooter sits on", ShootWay.Leans(HoodPlate(-1)) is "back" && ShootWay.Leans(HoodPlate(1)) is "front" && ShootWay.Leans(HoodPlate(0)) is null),
+            ("the way it shoots: a hood makes it sure, and without one it is a guess that asks or warns", Way(true) is "back True" && Way(false) is "left False" && Way(false, "2") is "back True" && Way(false, null, "right") is "right True"),
+            ("held pieces: with no channel they sit in the hopper, all of them apart", hopper.FoundSpace && !hopper.FoundChannel && hopper.HoldPath.Count == 4 && hopper.HoldPath.All(p => Math.Abs(p.X) < 95 && Math.Abs(p.Z) < 95 && p.Y > 135) && Enumerable.Range(0, 4).All(i => Enumerable.Range(0, i).All(j => (hopper.HoldPath[i] - hopper.HoldPath[j]).Length >= 71.9))),
+            ("held pieces: the team's own places are used, and wrong ones are refused", PlanOf("single", "front", m => m.HeldMm = Questions.Held("60,10,130;0,0,130;-60,0,130;-120,0,130")) is { OwnPlaces: true, Problems.Count: 0 } ow && (ow.HoldPath[0] - new Vec3(10, 130, 60)).Length < 0.01
+                && PlanOf("single", "front", m => m.HeldMm = Questions.Held("60,10,130")).Problems.Count == 1 && Flags("held", "1,2") is "refused" && Questions.Held("auto") is null),
             ("a carousel holds one piece in each pocket, between its walls", inWheel.Split(';') is { Length: 4 } ws4 && ws4.Select(t => t.Split(' ').Select(int.Parse).ToArray()).All(c => Math.Abs(c[0]) is > 35 and < 70 && Math.Abs(c[1]) is > 35 and < 70) && Held(wheelCad, "flywheel", "dual") == ""),
             ("a slide's pinion isn't a joint", !Analyzer.IsDrivenJoint("Slide pinion") && !Analyzer.IsDrivenJoint("Bar arm gear") && Analyzer.IsDrivenJoint("Slide out frame")),
             ("dual: each lane shoots from its own flywheel, nectar from the wide one", wu.Contains("<origin xyz=\"67 ") && wu.Contains("<origin xyz=\"-71.5 ")),

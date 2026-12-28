@@ -495,13 +495,14 @@ public sealed class Analyzer
         if (shooter.Count > 0)
         {
             bool turret = shooter.Any(p => Regex.IsMatch(Local(p.FullPath), "turret", RegexOptions.IgnoreCase));
-            m.Shoot = turret ? Mechanisms.Turret : SideOf(shooter) ?? "front";
+            var way = ShootWay.Find(shooter, SideOf(shooter), frame, cad.Folder);
+            (m.Shoot, m.ShootSure) = turret ? (Mechanisms.Turret, true) : (way.Side, way.Sure);
             FindTurret(m, frame, wheelSet);
-            Findings.Add($"Shooter: {shooter.Count} part(s) named like a shooter; it shoots {(turret ? "from a turret" : "to the " + m.Shoot)}.");
+            Findings.Add($"Shooter: {shooter.Count} part(s) named like a shooter; it shoots {(turret ? "from a turret." : way.Sure ? $"to the {m.Shoot}, because {way.How}." : $"to the {m.Shoot}, but that is only a guess: {way.How}.")}");
         }
         else
         {
-            m.Shoot = "front";
+            (m.Shoot, m.ShootSure) = ("front", false);
             Findings.Add("Shooter: no part is named like a shooter. Almost every robot has one, so I gave it one that shoots to the front. If it has none, set mechanisms.shoot to none.");
         }
     }

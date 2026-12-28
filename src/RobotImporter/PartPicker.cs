@@ -170,9 +170,19 @@ public sealed class PartPicker
         if (shooter is { Count: > 0 })
         {
             m.ShooterParts = shooter;
-            if (unsure && m.Shoot is not ("none" or Mechanisms.Turret)) m.Shoot = SideOf(shooter) ?? m.Shoot;
+            if (unsure && m.Shoot is not ("none" or Mechanisms.Turret))
+            {
+                var way = ShootWay.Find(cad.Parts.Where(p => shooter.Any(g => Analyzer.InGroup(p, g))).ToList(), SideOf(shooter) ?? m.Shoot, frame, cad.Folder);
+                (m.Shoot, m.ShootSure) = (way.Side, way.Sure);
+            }
             Console.WriteLine($"Shooter: {Names(shooter)}. It shoots {(m.Shoot == Mechanisms.Turret ? "from the turret" : "to the " + m.Shoot)}.");
             changed = true;
+        }
+
+        if (ask && unsure && !sideKnown && !m.ShootSure && Mechanisms.Sides.Contains(m.Shoot))
+        {
+            m.Shoot = Questions.Pick(input, "I can't tell for certain which way your robot shoots. Which way does a piece leave it?", Faces, m.Shoot);
+            m.ShootSure = changed = true;
         }
 
         if (m.Shoot != Mechanisms.Turret || m.TurretAim != "auto") return changed;

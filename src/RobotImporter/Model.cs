@@ -87,6 +87,8 @@ public sealed class MechanismsConfig
     public string Pickup { get; set; } = "front";
     /// <summary>Where it shoots: front, back, left, right, turret (aims at the closer bin by itself) or none.</summary>
     public string Shoot { get; set; } = "none";
+    /// <summary>false: the way it shoots is only a guess. The importer then asks, or warns when nobody is there to answer.</summary>
+    public bool ShootSure { get; set; } = true;
     /// <summary>single: one shooter, pollen only. dual: a second shooter for nectar (motor 6, T / G keys).</summary>
     public string Shooters { get; set; } = "single";
     /// <summary>flywheel, or catapult: the same shot in a higher arc, still one piece at a time.</summary>
@@ -138,6 +140,9 @@ public sealed class MechanismsConfig
     public string Distance { get; set; } = "medium";
     /// <summary>How many pieces it holds at once, nectar included. The rule is 4 at most.</summary>
     public int Holds { get; set; } = 4;
+    public string _heldMm { get; set; } = "heldMm: where held pieces sit in the offline game, when the importer picked bad places. null: it picks them. Otherwise one [forward, left, up] for each piece, in mm: forward and left from the robot's middle, up from the floor. The piece that is shot first comes first. report.md lists the places it uses now.";
+    /// <summary>The team's own places for held pieces (robot frame, mm), first shot first. null: found from the CAD.</summary>
+    public List<double[]>? HeldMm { get; set; }
     /// <summary>How many of those are nectar on a dual-shooter robot, in a game that can't mix them freely. The rest are pollen.</summary>
     public int NectarHolds { get; set; } = 1;
     /// <summary>Parts the importer took for the intake and the shooter (for your information).</summary>
