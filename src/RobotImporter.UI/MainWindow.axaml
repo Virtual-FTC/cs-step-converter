@@ -19,7 +19,7 @@
     <Grid RowDefinitions="*,Auto">
       <ScrollViewer>
         <StackPanel Margin="18,16,18,12">
-          <TextBlock Classes="label" Margin="0,0,0,4" Text="Your robot's STEP file" />
+          <TextBlock Classes="label" Margin="0,0,0,4" Text="Your robot's STEP or URDF file" />
           <Grid ColumnDefinitions="*,Auto">
             <TextBox x:Name="StepBox" Watermark="Drop it here, or press Browse" />
             <Button x:Name="BrowseStep" Grid.Column="1" Margin="6,0,0,0" Content="Browse…" />
@@ -112,7 +112,7 @@
 
           <TextBlock Classes="label" Text="Save in" />
           <Grid ColumnDefinitions="*,Auto">
-            <TextBox x:Name="SaveBox" Watermark="A new folder next to the STEP file" />
+            <TextBox x:Name="SaveBox" Watermark="A new folder next to the CAD file" />
             <Button x:Name="BrowseSave" Grid.Column="1" Margin="6,0,0,0" Content="Browse…" />
           </Grid>
           </StackPanel>

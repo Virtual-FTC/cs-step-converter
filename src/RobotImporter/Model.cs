@@ -4,15 +4,38 @@ using System.Text.Json.Serialization.Metadata;
 
 namespace RobotImporter;
 
-/// <summary>What the STEP reader (native/stepreader.cpp) writes to parts.json.</summary>
+/// <summary>What the STEP reader (native/stepreader.cpp) and the URDF reader (UrdfFile.cs) write to parts.json.</summary>
 public sealed class ExtractResult
 {
     public string Source { get; set; } = "";
     public string Units { get; set; } = "mm";
     public List<CadPart> Parts { get; set; } = new();
+    /// <summary>The joints a URDF lists. null: a STEP file, which has none, so they have to be found.</summary>
+    public List<CadJoint>? Joints { get; set; }
+    /// <summary>What the URDF says the robot weighs, when that is likely.</summary>
+    public double? MassKg { get; set; }
+    /// <summary>What the team should know about the file.</summary>
+    public List<string> Notes { get; set; } = new();
     [JsonIgnore] public string Folder = "";
     /// <summary>Names of pollen and nectar that were drawn in the CAD file. They are not part of the robot, so they were taken out of Parts.</summary>
     [JsonIgnore] public List<string> GamePieces = new();
+}
+
+/// <summary>A joint the CAD file itself lists, in the CAD's axes.</summary>
+public sealed class CadJoint
+{
+    public string Name { get; set; } = "";
+    public string Type { get; set; } = "";
+    /// <summary>Assembly paths of the two links. The parent of a joint on the base is "".</summary>
+    public string Parent { get; set; } = "";
+    public string Child { get; set; } = "";
+    public double[] Point { get; set; } = new double[3];
+    public double[] Axis { get; set; } = new double[3];
+    /// <summary>Degrees, or mm when it slides. null: no limits.</summary>
+    public double? Lower { get; set; }
+    public double? Upper { get; set; }
+    [JsonIgnore] public bool Slides => Type == "prismatic";
+    [JsonIgnore] public Vec3 AxisV => Vec3.From(Axis).Normalized();
 }
 
 public sealed class CadPart
@@ -50,11 +73,12 @@ public sealed class CadCylinder
 
 // ---------------------------------------------------------------- config file
 
-/// <summary>robot.config.json: written by "init" from what was found in the STEP file, edited by the user, read by "build".</summary>
+/// <summary>robot.config.json: written by "init" from what was found in the CAD file, edited by the user, read by "build".</summary>
 public sealed class RobotConfig
 {
     public string _readme { get; set; } = "Made by RobotImporter. Edit it, then run: RobotImporter build robot.config.json. Lengths are millimetres in the CAD file's own axes; angles are degrees.";
     public string RobotName { get; set; } = "My Robot";
+    /// <summary>The CAD file: a STEP file or a general URDF.</summary>
     public string StepFile { get; set; } = "";
     public string OutputFolder { get; set; } = "";
     public double MeshLinearDeflectionMm { get; set; } = 0.5;
@@ -66,7 +90,7 @@ public sealed class RobotConfig
     public string UpAxis { get; set; } = "auto";
     public string ForwardAxis { get; set; } = "auto";
     public double RobotMassKg { get; set; } = 12;
-    /// <summary>1: the newer version of the game's robot files. 0: the older one, for the website's game. The game folder says which it is (fileVersion in robotfile.urdf).</summary>
+    /// <summary>1: the newer version of the game's robot files. 0: the older one, for the website's game. The game folder says which it is (fileVersion in its robot file).</summary>
     public int FileVersion { get; set; } = NewestVersion;
     public const int NewestVersion = 1;
     [JsonIgnore] public bool IsV0 => FileVersion == 0;
@@ -223,6 +247,8 @@ public sealed class JointConfig
     public double EffortNm { get; set; } = 5;
     public double VelocityRadS { get; set; } = 3;
     public string DetectedBy { get; set; } = "";
+    /// <summary>The CAD file lists this joint, so its place, axis and limits are the team's own.</summary>
+    public bool FromCad { get; set; }
 }
 
 public static class Json

@@ -183,7 +183,7 @@ public static class Questions
             }
             else
             {
-            var was = Normal("turret", "none");
+            var was = Normal("turret", guess?.Mechanisms.Turret ?? "none");
             var way = Normal("shoot", guess is { Mechanisms.ShootSure: true } g ? g.Mechanisms.Shoot : Auto);
             if (way == Mechanisms.Turret) way = was is "none" or "360" ? "360" : Part;
             if (way == "none") way = "front";

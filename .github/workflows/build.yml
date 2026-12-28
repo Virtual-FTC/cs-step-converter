@@ -86,11 +86,12 @@ jobs:
           # An empty folder as the whole system: no C library, no .NET, no shell
           mkdir -p empty/tmp empty/robots
           cp publish/linux-musl-x64/RobotImporter empty/
-          cp samples/*.step empty/robots/
+          cp -R samples/*.step samples/test_urdf_bot empty/robots/
           cp samples/test_mecanum_bot.step "empty/robots/Robôt 2.step"
           sudo chroot empty /RobotImporter selftest
           for robot in test_mecanum_bot test_shooter_bot "Robôt 2"; do sudo chroot empty /RobotImporter "/robots/$robot.step" --yes; done
-          test "$(find empty/robots -name robotfile.urdf -size +0 | wc -l)" -eq 3
+          sudo chroot empty /RobotImporter /robots/test_urdf_bot/test_urdf_bot.urdf --yes
+          test "$(find empty/robots -name robotfile.vrsbot -size +0 | wc -l)" -eq 4
       - name: It needs nothing else (macOS)
         if: runner.os == 'macOS'
         run: |
@@ -116,10 +117,10 @@ jobs:
           program=publish/${{ matrix.name }}/RobotImporter
           "$program" selftest
           mkdir robots
-          cp samples/*.step robots/
+          cp -R samples/*.step samples/test_urdf_bot robots/
           cp samples/test_mecanum_bot.step "robots/Robôt 2.step"
-          for robot in robots/*.step; do "$program" "$robot" --yes; done
-          test "$(find robots -name robotfile.urdf -size +0 | wc -l)" -eq 3
+          for robot in robots/*.step robots/test_urdf_bot/*.urdf; do "$program" "$robot" --yes; done
+          test "$(find robots -name robotfile.vrsbot -size +0 | wc -l)" -eq 4
 
       - name: Package
         run: |

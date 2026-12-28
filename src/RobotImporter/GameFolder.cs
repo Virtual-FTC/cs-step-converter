@@ -14,10 +14,22 @@ public static class GameFolder
         public bool Ok => Problems.Count == 0;
     }
 
+    /// <summary>The robot file in a game folder. Before version 1.9 it was robotfile.urdf, which is still what the website and older games read.</summary>
+    public const string RobotFile = "robotfile.vrsbot", OldRobotFile = "robotfile.urdf";
+
+    /// <summary>The robot files to write. v0 is for the website. A v1 robot also gets a copy under the old name, for games that don't know .vrsbot yet.</summary>
+    public static string[] FileNames(int fileVersion) => fileVersion == 0 ? new[] { OldRobotFile } : new[] { RobotFile, OldRobotFile };
+
+    public static bool IsRobotFile(string path) => Path.GetFileName(path) is var n && (n.EndsWith(".vrsbot", StringComparison.OrdinalIgnoreCase) || n.Equals(OldRobotFile, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>The robot files under this folder, the new kind first.</summary>
+    public static List<string> RobotFiles(string folder) => Directory.Exists(folder)
+        ? Directory.GetFiles(folder, "*", SearchOption.AllDirectories).Where(IsRobotFile).OrderBy(f => f.EndsWith(".urdf", StringComparison.OrdinalIgnoreCase)).ToList() : new();
+
     /// <summary>The file version a game folder says it has, such as "v1".</summary>
     public static string VersionOf(string folder)
     {
-        var file = Directory.EnumerateFiles(folder, "robotfile.urdf", SearchOption.AllDirectories).First();
+        var file = RobotFiles(folder)[0];
         var doc = new XmlDocument(); doc.Load(file);
         return doc.DocumentElement!.GetAttribute("fileVersion") is { Length: > 0 } v ? "v" + v : "not noted (made before RobotImporter 1.9, or by another program)";
     }
@@ -37,15 +49,16 @@ public static class GameFolder
         var problems = new List<string>();
         var warnings = new List<string>();
         var files = Directory.Exists(folder) ? Directory.GetFiles(folder, "*", SearchOption.AllDirectories) : Array.Empty<string>();
-        var urdfs = files.Where(f => Path.GetFileName(f).Equals("robotfile.urdf", StringComparison.OrdinalIgnoreCase)).ToList();
-        if (urdfs.Count == 0) return new("", 0, new(), 0, new() { "No robotfile.urdf in there." }, warnings);
-        if (urdfs.Count > 1) return new("", 0, new(), 0, new() { "That folder holds more than one robot." }, warnings);
+        var urdfs = RobotFiles(folder);
+        if (urdfs.Count == 0) return new("", 0, new(), 0, new() { $"No {RobotFile} or {OldRobotFile} in there." }, warnings);
+        var its = Path.GetFileName(urdfs[0]);
+        if (urdfs.Select(Path.GetDirectoryName).Distinct().Count() > 1) return new("", 0, new(), 0, new() { "That folder holds more than one robot." }, warnings);
 
         var doc = new XmlDocument();
         try { doc.Load(urdfs[0]); }
-        catch (XmlException e) { return new("", 0, new(), 0, new() { "robotfile.urdf is damaged: " + e.Message }, warnings); }
+        catch (XmlException e) { return new("", 0, new(), 0, new() { $"{its} is damaged: " + e.Message }, warnings); }
         var robot = doc.DocumentElement;
-        if (robot == null || robot.Name != "robot") return new("", 0, new(), 0, new() { "robotfile.urdf has no <robot> element." }, warnings);
+        if (robot == null || robot.Name != "robot") return new("", 0, new(), 0, new() { $"{its} has no <robot> element." }, warnings);
 
         var here = files.Where(f => Path.GetDirectoryName(f) == Path.GetDirectoryName(urdfs[0])).ToDictionary(f => Path.GetFileName(f), f => f);
         var joints = robot.GetElementsByTagName("joint").Cast<XmlElement>().ToList();
@@ -55,7 +68,7 @@ public static class GameFolder
         foreach (var j in joints) { var c = j["child"]?.GetAttribute("link"); if (!string.IsNullOrEmpty(c)) all.Add(c); }
         var needed = all.Where(l => l != "" && !wheels.Contains(l)).Select(l => l + ".stl").ToList();
         var missing = needed.Where(n => !here.ContainsKey(n)).ToList();
-        if (needed.Count == 0) problems.Add("robotfile.urdf has no robot parts in it.");
+        if (needed.Count == 0) problems.Add($"{its} has no robot parts in it.");
         if (missing.Count > 0) problems.Add("Missing " + string.Join(", ", missing));
 
         // ---- extra checks the website doesn't do but the game needs

@@ -38,6 +38,7 @@ public sealed class Builder
     public RobotFrame Frame = new();
     public List<BuiltLink> Links = new();
     public List<BuiltJoint> Joints = new();
+    public const string NoMotor = "No motor slot left for";
     public List<string> Warnings = new();
     /// <summary>How many triangles at the end of the base's mesh are the turret, and the point it turns about (robot frame, mm).</summary>
     public int TurretTriangles;
@@ -122,7 +123,7 @@ public sealed class Builder
         }
         foreach (var (group, link, _) in claims)
             if (!cad.Parts.Any(p => Analyzer.InGroup(p, group)))
-                Warnings.Add($"\"{group}\" (link {link.Name}) matches no part in the STEP file.");
+                Warnings.Add($"\"{group}\" (link {link.Name}) matches no part in the CAD file.");
 
         // ---- joints
         var ordered = new List<BuiltLink> { linkByName["base"] };
@@ -354,13 +355,14 @@ public sealed class Builder
     {
         var dir = GameFolderPath();
         if (Directory.Exists(dir))
-            foreach (var f in Directory.GetFiles(dir).Where(f => f.EndsWith(".stl", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".urdf", StringComparison.OrdinalIgnoreCase)))
+            foreach (var f in Directory.GetFiles(dir).Where(f => f.EndsWith(".stl", StringComparison.OrdinalIgnoreCase) || GameFolder.IsRobotFile(f)))
                 File.Delete(f);
         Directory.CreateDirectory(dir);
         // Every STL is in millimetres in the robot's own frame (not the link's): that is what the game reads.
         foreach (var l in Links.Where(l => !l.IsWheel))
             l.Mesh.Transformed(ToGame).WriteBinaryStl(Path.Combine(dir, l.UrdfName + ".stl"), $"STLB RobotImporter {l.Name}");
-        File.WriteAllText(Path.Combine(dir, "robotfile.urdf"), Urdf(), new UTF8Encoding(false));
+        var text = Urdf();
+        foreach (var name in GameFolder.FileNames(cfg.FileVersion)) File.WriteAllText(Path.Combine(dir, name), text, new UTF8Encoding(false));
         return dir;
     }
 
@@ -447,7 +449,7 @@ public sealed class Builder
         {
             var parts = mm.Split('\u0001');
             while (taken.Contains(k)) k++;
-            if (k >= 7) { Warnings.Add($"No motor slot left for {parts[0]} (the game has 7; the intake and shooters use {Mech.Motors.Count})."); continue; }
+            if (k >= 7) { Warnings.Add($"{NoMotor} {parts[0]} (the game has 7; the intake and shooters use {Mech.Motors.Count})."); continue; }
             sb.Append(Motor(parts[0], k++, $"{parts[1]} + 1"));
         }
         foreach (var s in servos) sb.Append(s);

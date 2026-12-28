@@ -17,7 +17,7 @@ public sealed class App : Application
 }
 
 /// <summary>
-/// RobotImporterUI [robot.step or game folder] [--picture file.png]
+/// RobotImporterUI [robot.step, robot.urdf or game folder] [--picture file.png]
 /// With --picture it saves a picture of its window and closes. The build uses that to check that the program works.
 /// </summary>
 public sealed record Arguments(string? Open, string? Picture)

@@ -27,7 +27,7 @@ website's intake picks up pollen, but left nectar on the floor when tested on De
 `robot.config.json`, so `build robot.config.json --file-version v1` (or `v0`) switches the same robot over. Both write the same
 game folder, so the last one built is the one in it. The older flag `--target website|offline` still works.
 
-The version is noted in the robot's `robotfile.urdf` (`<robot name="..." fileVersion="1">`), in `robot.config.json` and in `report.md`, and `RobotImporter check` shows it.
+The version is noted in the robot file (`<robot name="..." fileVersion="1">`), in `robot.config.json` and in `report.md`, and `RobotImporter check` shows it.
 Robots made before version 1.9 don't have it. When a game or another program saves the robot again, the note may be lost.
 
 **Rule:** a robot holds 4 pieces at most: pollen (single shooter), or pollen and nectar together (dual shooter).

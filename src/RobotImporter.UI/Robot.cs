@@ -36,7 +36,7 @@ public sealed record PickBox(string Name, Vector3 Centre, Vector3 Size, bool Sho
 public sealed record Held(Vector3 At, float Radius, bool Nectar);
 
 /// <summary>
-/// What is in a game folder (robotfile.urdf and its STL files), for looking at. Shapes are in mm: x = right, y = up, z = back.
+/// What is in a game folder (robotfile.vrsbot and its STL files), for looking at. Shapes are in mm: x = right, y = up, z = back.
 /// Boxes, held pieces and the &lt;turret&gt;, &lt;blocker&gt; and &lt;flipbar&gt; tags have x = left instead (see Mechanisms.cs), so theirs is turned round here.
 /// </summary>
 public sealed class Robot
@@ -61,15 +61,20 @@ public sealed class Robot
     public string UpAxis = "", FrontAxis = "", FoundFront = "";
     public int Triangles => Parts.Where(p => !p.IsWheel).Sum(p => p.Points.Length / 3);
 
-    public static bool IsGameFolder(string folder) => File.Exists(Path.Combine(folder, "robotfile.urdf"));
+    /// <summary>The robot in a game folder: robotfile.vrsbot, or robotfile.urdf in older ones and those for the website.</summary>
+    static string? FileIn(string folder) => !Directory.Exists(folder) ? null : Directory.EnumerateFiles(folder).Where(IsGameFile).OrderBy(f => f.EndsWith(".urdf", StringComparison.OrdinalIgnoreCase)).FirstOrDefault();
+
+    public static bool IsGameFolder(string folder) => FileIn(folder) != null;
+
+    /// <summary>A robot for the game. A general URDF, from a CAD program, isn't one.</summary>
+    public static bool IsGameFile(string file) => file.EndsWith(".vrsbot", StringComparison.OrdinalIgnoreCase) || Path.GetFileName(file).Equals("robotfile.urdf", StringComparison.OrdinalIgnoreCase);
 
     public static Robot Load(string folder)
     {
-        var file = Path.Combine(folder, "robotfile.urdf");
-        if (!File.Exists(file)) throw new InvalidDataException("This isn't a game folder: it has no robotfile.urdf.");
+        var file = FileIn(folder) ?? throw new InvalidDataException("This isn't a game folder: it has no robotfile.vrsbot.");
         XElement root;
         try { root = XDocument.Load(file).Root!; }
-        catch (System.Xml.XmlException e) { throw new InvalidDataException("robotfile.urdf is damaged: " + e.Message); }
+        catch (System.Xml.XmlException e) { throw new InvalidDataException(Path.GetFileName(file) + " is damaged: " + e.Message); }
 
         var r = new Robot { Name = (string?)root.Attribute("name") ?? "Robot", Folder = folder, FileVersion = root.Attribute("fileVersion") is { Value.Length: > 0 } v ? "v" + v.Value : "not noted" };
         var links = new Dictionary<string, Part>();

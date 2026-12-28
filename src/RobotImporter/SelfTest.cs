@@ -333,6 +333,7 @@ public static class SelfTest
             ("no failed tests", t.Results.All(r => r.Verdict != Verdict.Fail)),
             ("website folder check passes", check.Ok && check.Wheels == 4),
         };
+        expect.AddRange(UrdfSelfTest.Run(dir));
         foreach (var (name, ok) in expect) Console.WriteLine($"  [{(ok ? "PASS" : "FAIL")}] {name}");
         foreach (var r in t.Results.Where(r => r.Verdict == Verdict.Fail)) Console.WriteLine($"     failed: {r.Area}: {r.Name} — {r.Detail}");
         Console.WriteLine($"Self-test output: {dir}");

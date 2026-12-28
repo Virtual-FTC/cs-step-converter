@@ -214,9 +214,10 @@ public static class HoldPath
     /// <summary>Adds (or replaces) the path in a finished game folder, whichever importer made it. Returns what it did.</summary>
     public static string AddTo(string folder)
     {
-        string file = Path.Combine(folder, "robotfile.urdf");
+        var files = GameFolder.RobotFiles(folder).Where(f => Path.GetDirectoryName(Path.GetFullPath(f)) == Path.GetFullPath(folder).TrimEnd(Path.DirectorySeparatorChar)).ToList();
+        if (files.Count == 0) throw new InvalidDataException($"There is no {GameFolder.RobotFile} in that folder.");
         var doc = new XmlDocument { PreserveWhitespace = true };
-        doc.Load(file);
+        doc.Load(files[0]);
         var box = doc.GetElementsByTagName("collider").Cast<XmlElement>().FirstOrDefault(c => c["store"] != null && c["intake"] != null)
             ?? throw new InvalidDataException("This robot has no intake box that stores pieces, so it holds nothing.");
         if (box["parent"]?.GetAttribute("link") != "unitycomp_0") throw new InvalidDataException("The intake box isn't on the robot's base (unitycomp_0).");
@@ -240,6 +241,7 @@ public static class HoldPath
             box.InsertBefore(doc.CreateWhitespace("\n\t\t"), box["store"]);
         }
         // no byte-order mark, same line ends: the file stays as the importer wrote it
+        foreach (var file in files)
         using (var w = XmlWriter.Create(file, new XmlWriterSettings { Encoding = new System.Text.UTF8Encoding(false), NewLineHandling = NewLineHandling.None }))
             doc.Save(w);
         return $"{(found ? "Found a clear channel" : "Found no clear channel, so used the robot's middle")} at x {path[0].X:0}, z {path[0].Z:0} mm (left, front), top {path[0].Y:0} mm; {holds} pieces, picked up at the {side}, {path.Count} points.";

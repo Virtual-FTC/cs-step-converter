@@ -7,13 +7,14 @@ For people who edit the config file, read the game folder, or change the program
 | Step | How |
 |---|---|
 | Start from a STEP file | `StepFile.cs` reads the STEP header, units, part names and assembly tree. |
+| Or from a general URDF | `UrdfFile.cs` puts every link where it is with all joints at 0, and `Solids.cs` splits the meshes into solids and finds their round faces. The joints, axes and limits come from the file, so the two "joints" steps below only check them. See [Using a URDF](urdf.md). |
 | Read the shapes | `StepGeometry.cs` and `native/stepreader.cpp` use [Open CASCADE Technology](https://dev.opencascade.org) to turn every solid into a triangle mesh and to list its volume, bounding box, inertia axes and cylindrical faces. It is part of the program. Results are cached, so a rebuild after editing the config is instant. |
 | Find 4 wheels (usually mecanum) | `Analyzer.cs`: round, disc-shaped assemblies at the bottom of the robot, of equal size, with axles in the same direction. Mecanum wheels are recognised by their rollers (many equal parts) or names. The roller angle is measured from the roller geometry, so a wheel mounted on the wrong side is caught. |
 | Find the motors on those wheels | Parts named like motors (goBILDA 5202/5203/5204, REV HD Hex, Core Hex, UltraPlanetary, NeveRest…), or motor-sized cans, whose shaft is on the wheel axle (direct drive) or parallel to it (belt, chain or gears). |
 | Check the pivot points / joints | A pivot is where two sub-assemblies share a shaft and its hole/bearing on **one** line. (Bolted parts share several parallel lines: a bolt pattern, so they are not treated as joints.) Sub-assemblies named like arms, lifts or slides with no shaft found are listed in the config, switched off, for you to finish. |
 | Make sure the joints work, test them | Every joint is swept through its whole range in small steps and checked for collisions with the rest of the robot. The free range becomes the joint limits. The pivot point must be on the moving part and next to its parent. The link tree must have one root and no loops. |
 | Create a config file | `robot.config.json`: everything that was found, in plain words and CAD millimetres, ready to edit. |
-| Convert to URDF | `Builder.cs` writes `robotfile.urdf` and one `unitycomp_N.stl` per moving part, in the exact layout the game's importer reads (see below), with the drive motors wired to the game's four drive slots and a motor or servo for each mechanism joint. |
+| Write the robot | `Builder.cs` writes `robotfile.vrsbot` and one `unitycomp_N.stl` per moving part, in the exact layout the game's importer reads (see below), with the drive motors wired to the game's four drive slots and a motor or servo for each mechanism joint. |
 | Test the motors on the four wheels | Each motor is powered alone; the robot's motion is worked out from the wheel positions and the measured roller angles. Every wheel must have its own motor, and each motor must move the robot (diagonally, for mecanum). |
 | Pick up and shoot (colliders) | `Mechanisms.cs` (a port of `mechanisms.py` in the Python Robot Importer) adds the game's invisible pick-up and shooting boxes: `<collider>` tags run by motor 4 (intake) and motor 5 (shooter). The intake side comes from parts named like an intake, or from the config. The shooting direction comes from which way the shooter's hood leans (`ShootWay.cs`); if it can't tell, the program asks or prints PLEASE CHECK. Held pieces wait inside the robot: in a clear path up to the shooter, in the open space between the intake and the shooter, or in a catapult's tray or a carousel's pockets (`HoldPath.cs`, `Pockets.cs`), or where `--held` puts them (games without `hold_path` support hold them in front of the robot instead). The shot's speed and angle are worked out with the game's own gravity, drag and time step so the piece drops into the raised bin. |
 | Run it with a gamepad | The program simulates the game's own gamepad code (`InputActionManager.MecanumMotion` in UPM-RobotConstructorKit): forward, back, strafe both ways, turn both ways, diagonal, arc and stop. Each must move the robot the right way with no unwanted turning or drift. |
@@ -21,7 +22,7 @@ For people who edit the config file, read the game folder, or change the program
 
 ## The files it makes
 
-They go in `MyRobot import`, next to the STEP file:
+They go in `MyRobot import`, next to the STEP file or URDF:
 
 | File | What it is |
 |---|---|
@@ -57,10 +58,20 @@ robot. The game puts its own wheels on in that pattern, so a CAD that shows them
 
 ## The game folder format
 
+The robot file is **`robotfile.vrsbot`**. It is XML that looks like a URDF but isn't one: positions are in cm from the robot's middle, y is up,
+and it has tags of its own. That is why it no longer ends in `.urdf`, which now always means a general URDF.
+
+| File version | Files written |
+|---|---|
+| v1 | `robotfile.vrsbot`, and the same robot as `robotfile.urdf` for games that don't read `.vrsbot` yet |
+| v0 | `robotfile.urdf` only, because the website takes nothing else |
+
+Both names are read everywhere in these programs; `.vrsbot` is used when both are there.
+
 The website (`robotFiles.mjs`) and the game's importer read this. It matches what the Python Robot Importer
 (`to_vrs.py` in VRS-RobotImporter/RobotImporter) writes, which has been tested in the game:
 
-* `robotfile.urdf` and, beside it, `unitycomp_N.stl` for every link that is not a wheel. `unitycomp_0` is the chassis.
+* The robot file and, beside it, `unitycomp_N.stl` for every link that is not a wheel. `unitycomp_0` is the chassis.
   A link is just `<link name="unitycomp_N"><mass value="…"/></link>`: the game loads the STL with the link's name.
 * Every STL is binary, in **millimetres**, in the **robot's** frame (not the link's). Joint origins are in
   **centimetres**, also in the robot's frame (not relative to the parent). Axes: **y up, front = −z, left = −x**
@@ -84,7 +95,7 @@ The website (`robotFiles.mjs`) and the game's importer read this. It matches wha
   On a dual, both `<store>` tags have `shared="4"`: the most of both kinds together.
   A turret that turns is one more line, `<turret link triangles pivot rest lower upper speed motor/>`: the last `triangles`
   triangles of that link's STL are the turret. Games that don't know the tag skip it.
-  The robot's body collisions need nothing in the URDF: the game makes convex colliders from each `unitycomp_N.stl`.
+  The robot's body collisions need nothing in the robot file: the game makes convex colliders from each `unitycomp_N.stl`.
 
 ## Tested
 
@@ -112,10 +123,11 @@ While changing the program, `dotnet run` in `src/RobotImporter` works after one 
 |---|---|
 | `Program.cs` | Command line. |
 | `StepFile.cs` | STEP (ISO 10303-21) reader: header, units, part names, assembly tree. |
+| `UrdfFile.cs`, `Solids.cs` | Reads a general URDF, and measures its meshes. |
 | `StepGeometry.cs` + `native/stepreader.cpp` | Reads the shapes in the STEP file with Open CASCADE. `native/build.cmake` builds both. |
 | `src/RobotImporter.UI/` | The optional window: `Converter.cs` runs RobotImporter, `Robot.cs` reads the game folder, `Renderer.cs` and `RobotView.cs` draw it. |
 | `Analyzer.cs` | Finds the robot's axes, wheels, roller angles, motors, sub-assemblies and pivots; writes the first config. |
-| `Builder.cs` | Links, joints, meshes, masses; writes the URDF and STL files. |
+| `Builder.cs` | Links, joints, meshes, masses; writes the robot file and STL files. |
 | `Mechanisms.cs` | Pick-up and shooting boxes, the shot's path, and their `<collider>` tags. |
 | `Questions.cs` | The questions, and the command-line flags that answer them. |
 | `Pockets.cs` | Where held pieces sit in a catapult's tray or a carousel's pockets. |
@@ -123,7 +135,8 @@ While changing the program, `dotnet run` in `src/RobotImporter` works after one 
 | `Tests.cs` | Structure, joint sweep, wheel, motor, gamepad, and pick-up/shooting tests. |
 | `GameFolder.cs` | The website's folder checks, ported from `Resources/robotFiles.mjs`. |
 | `Report.cs` | `report.md`. |
-| `SelfTest.cs` | A made-up mecanum robot for `selftest`. |
+| `SelfTest.cs`, `UrdfSelfTest.cs` | Made-up mecanum robots for `selftest`. |
 | `Geometry.cs` | Vectors, boxes, meshes, STL read/write, mesh simplification, voxel grid. |
 | `samples/make_test_robot.py` | FreeCAD script that makes `samples/test_mecanum_bot.step` (and, with `SHOOTER=1`, `samples/test_shooter_bot.step`). |
+| `samples/test_urdf_bot/` | A general URDF laid out like ACDC4Robot's, written by `selftest`. |
 | `samples/expected output/` | What the program makes from each sample STEP file. |

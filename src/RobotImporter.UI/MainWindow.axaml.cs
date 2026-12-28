@@ -52,6 +52,7 @@ public sealed partial class MainWindow : Window
         Fill(Wheels, ("", "Not sure"), ("mecanum", "Mecanum wheels"), ("plain", "Plain wheels"));
         foreach (var box in new[] { FileVersion, Kind, Aim }) box.SelectionChanged += (_, _) => ShowQuestions();
         foreach (var box in new[] { Intake, Aim, WebsiteShoot }) box.SelectionChanged += (_, _) => { if (!fillingIn) if (box.SelectedIndex > 0) answered.Add(box); else answered.Remove(box); };
+        Range.TextChanging += (_, _) => { if (!fillingIn) answered.Add(Aim); };
         ShowQuestions();
 
         StepBox.TextChanged += (_, _) => StepChosen();
@@ -60,10 +61,10 @@ public sealed partial class MainWindow : Window
         {
             var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
             {
-                Title = "Choose your robot's STEP file",
-                FileTypeFilter = new[] { new FilePickerFileType("STEP files") { Patterns = new[] { "*.step", "*.stp", "*.STEP", "*.STP" } }, FilePickerFileTypes.All },
+                Title = "Choose your robot's STEP or URDF file",
+                FileTypeFilter = new[] { new FilePickerFileType("STEP and URDF files") { Patterns = new[] { "*.step", "*.stp", "*.urdf", "*.STEP", "*.STP", "*.URDF" } }, FilePickerFileTypes.All },
             });
-            if (files.FirstOrDefault()?.TryGetLocalPath() is { } path) StepBox.Text = path;
+            if (files.FirstOrDefault()?.TryGetLocalPath() is { } path) Open(path);
         };
         BrowseSave.Click += async (_, _) => { if (await ChooseFolder("Where should the robot's folder be made?") is { } path) SaveBox.Text = File.Exists(PathIn(StepBox)) ? Converter.WorkFolder(PathIn(StepBox), path) : path; };
         OpenFolder.Click += async (_, _) => { if (await ChooseFolder("Choose a game folder") is { } path) Open(path); };
@@ -133,7 +134,7 @@ public sealed partial class MainWindow : Window
     {
         // the sides filled in from last time were for the other front, so they're worked out again
         foreach (var box in new[] { Intake, Aim, WebsiteShoot })
-            if (!answered.Contains(box) && Answer(box) is "front" or "back" or "left" or "right") box.SelectedIndex = 0;
+            if (!answered.Contains(box) && Answer(box) is "front" or "back" or "left" or "right" or "part") box.SelectedIndex = 0; // a turret's range is measured from the front too
         ShowFrontHint();
         TurnCad(); // while the file is still being read, that turns it when it's done
     }
@@ -340,7 +341,7 @@ public sealed partial class MainWindow : Window
     async Task Start()
     {
         var step = PathIn(StepBox);
-        if (!File.Exists(step)) { Say("Choose your robot's STEP file first.", step == "" ? "" : "There is no file " + step, bad: true); return; }
+        if (!File.Exists(step)) { Say("Choose your robot's STEP or URDF file first.", step == "" ? "" : "There is no file " + step, bad: true); return; }
         if (Converter.Find() is not { } program)
         {
             Say("The RobotImporter program is missing.", $"It has to be in the same folder as this program: {AppContext.BaseDirectory}", bad: true);
@@ -431,12 +432,13 @@ public sealed partial class MainWindow : Window
 
     // ------------------------------------------------------------------ looking
 
-    /// <summary>A STEP file to convert, or a finished game folder to look at (also one inside the folder given).</summary>
+    /// <summary>A STEP file or URDF to convert (also a folder with one URDF, as exported), or a finished game folder to look at (also one inside the folder given).</summary>
     async void Open(string path)
     {
-        if (File.Exists(path) && !path.EndsWith(".urdf", StringComparison.OrdinalIgnoreCase)) { StepBox.Text = path; return; }
+        if (File.Exists(path) && !Robot.IsGameFile(path)) { StepBox.Text = path; return; }
         try
         {
+            if (Directory.Exists(path) && !Robot.IsGameFolder(path) && Directory.GetFiles(path, "*.urdf") is [var urdf]) { StepBox.Text = urdf; return; }
             var folder = File.Exists(path) ? Path.GetDirectoryName(path)! : path;
             if (!Robot.IsGameFolder(folder) && Directory.Exists(folder)) folder = Directory.EnumerateDirectories(folder).FirstOrDefault(Robot.IsGameFolder) ?? folder;
             gameFolder = report = null;

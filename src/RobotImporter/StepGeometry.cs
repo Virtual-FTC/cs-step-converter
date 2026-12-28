@@ -24,7 +24,7 @@ public static partial class StepGeometry
         return File.ReadAllText(stampFile) == Stamp(stepPath, cfg) ? Load(outDir) : null;
     }
 
-    static string Stamp(string stepPath, RobotConfig cfg) =>
+    static string Stamp(string stepPath, RobotConfig cfg) => UrdfFile.Is(stepPath) ? UrdfFile.Stamp(stepPath) :
         FormattableString.Invariant($"{Fingerprint(stepPath)}|{cfg.MeshLinearDeflectionMm}|{cfg.MeshAngularDeflection}|{ReaderVersion}");
 
     /// <summary>Reads the geometry, unless the same STEP file was already read with the same settings.</summary>
@@ -32,7 +32,7 @@ public static partial class StepGeometry
     {
         if (Cached(stepPath, outDir, cfg) is { } ready)
         {
-            log("Using the parts already read from this STEP file.");
+            log("Using the parts already read from this CAD file.");
             return ready;
         }
 
@@ -42,6 +42,14 @@ public static partial class StepGeometry
         var parts = Path.Combine(outDir, "parts");
         if (Directory.Exists(parts)) Directory.Delete(parts, true);
 
+        if (UrdfFile.Is(stepPath))
+        {
+            log("Reading the URDF and its shapes…");
+            UrdfFile.Extract(stepPath, outDir, log);
+            var read = Load(outDir);
+            File.WriteAllText(stampFile, Stamp(stepPath, cfg));
+            return read;
+        }
         log("Reading the shapes in the STEP file (big robots take a few minutes)…");
         var error = new byte[1024];
         int solids;
@@ -73,12 +81,12 @@ public static partial class StepGeometry
         }
         r.GamePieces = r.Parts.Where(Piece).Select(p => p.Label).ToList();
         if (r.GamePieces.Count > 0) r.Parts.RemoveAll(Piece);
-        if (r.Parts.Count == 0) throw new InvalidDataException("The STEP file has no solid parts in it (only surfaces or nothing). Export solids from your CAD program.");
+        if (r.Parts.Count == 0) throw new InvalidDataException("The CAD file has no solid parts in it (only surfaces or nothing). Export solids from your CAD program.");
         return r;
     }
 
     /// <summary>Tells one file from another (64-bit FNV-1a). .NET's own hashes would need OpenSSL to be installed on Linux.</summary>
-    static string Fingerprint(string file)
+    public static string Fingerprint(string file)
     {
         ulong hash = 14695981039346656037;
         long length = 0;

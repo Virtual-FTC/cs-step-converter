@@ -133,7 +133,10 @@ public sealed class Analyzer
             if (parts.Count == cad.Parts.Count && cad.Parts.Count > 1) continue; // the whole robot
             if (found.Any(f => node.StartsWith(f.Node + "/", StringComparison.Ordinal))) continue; // inside a wheel already
             var g = AsWheel(node, parts);
-            if (g != null) found.Add(g);
+            if (g == null) continue;
+            // the CAD says that it spins about its middle
+            if (cad.Joints?.Any(j => j.Child == node && !j.Slides && j.Lower == null && Math.Abs(j.AxisV.Dot(Basis(g.AxisIndex))) > 0.99 && g.Center.DistanceToLine(Vec3.From(j.Point), j.AxisV) < g.Radius * 0.1) == true) g.Score += 4;
+            found.Add(g);
         }
         // Loose parts (flat STEP files): pull in rollers etc. that sit inside each wheel's disc
         foreach (var g in found)
@@ -169,7 +172,7 @@ public sealed class Analyzer
 
         if (cands.Count == 0)
         {
-            Findings.Add("PROBLEM: no wheels were found. Check that the wheels are in the STEP file as solids.");
+            Findings.Add("PROBLEM: no wheels were found. Check that the wheels are in the CAD file as solids.");
             frame.Up = cfg.UpAxis == "auto" ? Vec3.UnitZ : ParseAxis(cfg.UpAxis);
             frame.Forward = cfg.ForwardAxis == "auto" ? (Math.Abs(frame.Up.Y) > 0.5 ? Vec3.UnitZ : Vec3.UnitY) : ParseAxis(cfg.ForwardAxis);
             frame.Left = frame.Up.Cross(frame.Forward);
@@ -612,7 +615,8 @@ public sealed class Analyzer
         var baseComp = comps.OrderByDescending(c => c.Parts.Count(motorParts.Contains)).ThenByDescending(c => c.Volume).FirstOrDefault();
         var links = new List<LinkConfig> { new() { Name = "base", Groups = new() { "*" } } };
         int jn = 0;
-        if (baseComp != null)
+        if (cad.Joints != null) UseCadJoints(cfg, links);
+        else if (baseComp != null)
         {
             var linkOf = new Dictionary<Component, string> { [baseComp] = "base" };
             // a drive pod holds wheels, so it can't be a moving part
@@ -661,8 +665,79 @@ public sealed class Analyzer
         }
         cfg.Links = links;
         DetectMechanisms(cfg, frame, wheelParts);
+        if (cad.Joints != null) MechanismsFromJoints(cfg.Mechanisms, frame);
+        if (cad.MassKg is { } mass) cfg.RobotMassKg = mass;
+        Findings.AddRange(cad.Notes);
         cfg.Notes = Findings.ToList();
         return cfg;
+    }
+
+    /// <summary>The CAD lists the joints: take them as they are. Only what spins freely and isn't named like something that swings stays off, such as a roller or a flywheel.</summary>
+    void UseCadJoints(RobotConfig cfg, List<LinkConfig> links)
+    {
+        bool Within(string path, string group) => path == group || path.StartsWith(group + "/", StringComparison.Ordinal);
+        var wheelGroups = cfg.Drive.Wheels.SelectMany(w => w.Groups).ToList();
+        var linkOf = new Dictionary<string, string> { [""] = "base" };
+        int still = 0, onWheels = 0;
+        foreach (var j in cad.Joints!) // parents first
+        {
+            var parent = linkOf.GetValueOrDefault(j.Parent, "base");
+            // a drive wheel, a roller on one, or the shaft one sits on: the game has its own wheels
+            if (wheelGroups.Any(g => Within(j.Child, g) || Within(g, j.Child))) { linkOf[j.Child] = "base"; onWheels++; continue; }
+            var deeper = cad.Joints.Where(o => o != j && Within(o.Child, j.Child)).Select(o => o.Child).ToList();
+            if (!cad.Parts.Any(p => InGroup(p, j.Child) && !deeper.Any(d => InGroup(p, d)))) { linkOf[j.Child] = parent; still++; continue; } // nothing to see: it only holds another joint
+            var leaf = j.Child.Split('/').Last();
+            bool named = IsDrivenJoint(leaf) || IsDrivenJoint(j.Name), limited = j.Lower != null, on = limited || j.Slides || named;
+            var name = LinkName(j.Child, links);
+            linkOf[j.Child] = name;
+            links.Add(new LinkConfig { Name = name, Groups = new() { j.Child } });
+            cfg.Joints.Add(new JointConfig
+            {
+                // an arm with no limits in the CAD does have an end: the test finds it. A turret may go all the way round.
+                Name = $"{name}_joint", Type = j.Type == "continuous" && named && !leaf.Contains("turret", StringComparison.OrdinalIgnoreCase) ? "revolute" : j.Type,
+                Parent = parent, Child = name, Enabled = on, PivotMm = Vec3.From(j.Point).ToArray(3), Axis = j.AxisV.ToArray(6), Lower = j.Lower, Upper = j.Upper, FromCad = true,
+                DetectedBy = $"joint \"{j.Name}\" in the URDF" + (!on ? ". It spins freely, like a roller or a flywheel, so it isn't a joint to drive: set enabled to true if it is." : limited ? "" : ". It has no limits there, so the range was worked out from the shapes."),
+            });
+        }
+        var (moving, free) = (cfg.Joints.Where(j => j.Enabled).ToList(), cfg.Joints.Where(j => !j.Enabled).ToList());
+        if (cad.Joints.Count > 0) Findings.Add($"Joints: the URDF lists {cad.Joints.Count}. {onWheels} are for the drive wheels, and {moving.Count} more move in the game{(moving.Count > 0 ? ": " + string.Join(", ", moving.Select(j => j.Child)) : "")}." +
+            (free.Count > 0 ? $" These spin freely, like rollers, so they stay still: {string.Join(", ", free.Select(j => j.Child))}." : "") + (still > 0 ? $" {still} have no shapes of their own." : ""));
+        var open = moving.Where(j => j.Lower == null && j.Type != "continuous").ToList();
+        if (open.Count > 0) Findings.Add($"PLEASE CHECK: no limits were set in the CAD for {string.Join(", ", open.Select(j => j.Child))}, so they move until they hit another part. Set a minimum and a maximum in the CAD to choose the range.");
+    }
+
+    /// <summary>A joint says better than the shapes do what a turret, a blocker or a flip-down bar turns about, and how far it goes.</summary>
+    void MechanismsFromJoints(MechanismsConfig m, RobotFrame frame)
+    {
+        bool Named(CadJoint j, Regex r) => r.IsMatch(j.Child.Split('/').Last()) || r.IsMatch(j.Name);
+        double Upright(CadJoint j) => j.AxisV.Dot(frame.Up);
+        static double Far(CadJoint j) => Math.Max(Math.Abs(j.Lower ?? 0), Math.Abs(j.Upper ?? 0));
+        var turret = cad.Joints!.Where(j => !j.Slides && Math.Abs(Upright(j)) > 0.99 && Named(j, TurretPart)).OrderBy(j => j.Child.Length).FirstOrDefault();
+        if (turret != null && cad.Parts.Any(p => InGroup(p, turret.Child)))
+        {
+            Findings.RemoveAll(f => f.StartsWith(TurretNote, StringComparison.Ordinal));
+            UseTurret(m, frame, new() { turret.Child }, out _);
+            m.TurretPivotMm = turret.Point.Take(3).Select(x => Math.Round(x, 2)).ToArray();
+            (m.Shoot, m.ShootSure) = (Mechanisms.Turret, true);
+            m.Turret = "360";
+            if (turret.Lower is { } lo && turret.Upper is { } hi && hi - lo < 360)
+            {
+                if (Upright(turret) < 0) (lo, hi) = (-hi, -lo);
+                m.Turret = Questions.TurretRange(FormattableString.Invariant($"{m.TurretRestDegrees + lo:0}..{m.TurretRestDegrees + hi:0}")) ?? "360";
+            }
+            Findings.Add($"{TurretNote} \"{turret.Child.Split('/').Last()}\" turns about the joint \"{turret.Name}\" in the URDF, {(m.Turret == "360" ? "all the way round" : "from " + m.Turret.Replace("..", " to ") + " degrees (0 = front, + = left)")}. It faces {m.TurretRestDegrees:0} degrees from the front in the CAD.");
+        }
+        if (cad.Joints!.FirstOrDefault(j => j.Slides && Math.Abs(Upright(j)) > 0.9 && Named(j, BlockerName)) is { } blocker)
+        {
+            m.BlockerGroups = new() { blocker.Child };
+            if (Far(blocker) > 0) m.BlockerTravelMm = Math.Round(Far(blocker));
+        }
+        if (m.FlipBar && cad.Joints!.FirstOrDefault(j => !j.Slides && Math.Abs(Upright(j)) < 0.1 && m.FlipBarGroups.Any(g => g == j.Child || g.StartsWith(j.Child + "/", StringComparison.Ordinal))) is { } bar)
+        {
+            m.FlipBarGroups = new() { bar.Child };
+            m.FlipBarPivotMm = bar.Point.ToArray();
+            if (Far(bar) > 0) m.FlipBarDegrees = Math.Round(Far(bar));
+        }
     }
 
     List<string> GroupsFor(WheelGuess w)

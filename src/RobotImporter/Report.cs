@@ -71,7 +71,7 @@ public static class Report
         if (t.MechanismTable.Count > 0)
         {
             sb.AppendLine("## Picking up and shooting");
-            sb.AppendLine("The game does both with invisible boxes (`<collider>` tags in the URDF). While motor 4 runs, a game piece that touches the intake box is held; while motor 5 runs, held pieces are pushed out of the shooter box along its forward axis. The shot is worked out with the game's own gravity, drag and time step to drop into the raised bin.");
+            sb.AppendLine("The game does both with invisible boxes (`<collider>` tags in the robot file). While motor 4 runs, a game piece that touches the intake box is held; while motor 5 runs, held pieces are pushed out of the shooter box along its forward axis. The shot is worked out with the game's own gravity, drag and time step to drop into the raised bin.");
             sb.AppendLine();
             sb.AppendLine("| Box | Side | Size / shot | Run by |");
             sb.AppendLine("|---|---|---|---|");
@@ -85,7 +85,7 @@ public static class Report
         sb.AppendLine($"| {(check.Ok ? "PASS" : "FAIL")} | Website | Folder check (same as configpage.html) | {(check.Ok ? $"Ready: {check.Wheels} wheels, {check.Megabytes:0.0} MB" : string.Join(" ", check.Problems))} |");
         foreach (var w in check.Warnings) sb.AppendLine($"| WARN | Website | Folder check | {w} |");
         sb.AppendLine();
-        var notes = cfg.Notes.Concat(Questions.WebsiteNotes(cfg)).Concat(b.Warnings).ToList();
+        var notes = cfg.Notes.Concat(Questions.WebsiteNotes(cfg)).Concat(b.Warnings).Distinct().ToList();
         if (notes.Count > 0)
         {
             sb.AppendLine("## Notes");

@@ -24,6 +24,8 @@ public sealed class RobotTests
         TestJoints();
         TestDrive();
         TestMechanisms();
+        foreach (var w in b.Warnings.Where(w => w.StartsWith(Builder.NoMotor, StringComparison.Ordinal)).Distinct())
+            Add("Joints", $"{w[Builder.NoMotor.Length..].Trim().Split(' ')[0]} has a motor", Verdict.Warn, w + " It can't be driven in the game. A joint that turns and has limits gets a servo, and needs no motor.");
     }
 
     // ------------------------------------------------------------------ picking up and shooting
@@ -165,13 +167,14 @@ public sealed class RobotTests
         foreach (var j in mech)
         {
             string n = $"{j.Name} ({j.Type}, {j.Parent.Name} → {j.Child.Name})";
+            bool fromCad = j.Config?.FromCad == true; // the team put it there, so it is right even when it looks odd
             // 1. The pivot point is on the moving part and next to the part it is attached to
             var childPts = Sample(j.Child.Mesh, 6000);
             double toChild = childPts.Count == 0 ? double.MaxValue : childPts.Min(p => j.Type == "prismatic" ? (p - j.Pivot).Length : p.DistanceToLine(j.Pivot, j.Axis));
             double toParent = j.Parent.Mesh.Triangles == 0 ? 0 : Sample(j.Parent.Mesh, 20000).Min(p => (p - j.Pivot).Length);
-            Add("Joints", $"{n}: pivot point", toChild < 15 && toParent < 40 ? Verdict.Pass : Verdict.Fail,
+            Add("Joints", $"{n}: pivot point", toChild < 15 && toParent < 40 ? Verdict.Pass : fromCad ? Verdict.Warn : Verdict.Fail,
                 $"pivot {Mm(j.Pivot)}: {toChild:0.#} mm from the moving part, {toParent:0.#} mm from {j.Parent.Name}" +
-                (toChild < 15 && toParent < 40 ? "" : ". The pivot is not where the parts meet: fix pivotMm/axis in the config."));
+                (toChild < 15 && toParent < 40 ? "" : ". The pivot is not where the parts meet: " + (fromCad ? "check this joint in the CAD." : "fix pivotMm/axis in the config.")));
 
             // 2. Sweep the joint and find where it hits something
             var (lo, hi, baseline, samples) = Sweep(j, childPts);
@@ -184,7 +187,7 @@ public sealed class RobotTests
                 if (j.Config != null) { j.Config.Lower = Math.Round(prism ? j.Lower.Value : Num.Deg(j.Lower.Value), 1); j.Config.Upper = Math.Round(prism ? j.Upper.Value : Num.Deg(j.Upper.Value), 1); }
             }
             double range = hi - lo;
-            var verdict = range > (prism ? 5 : Num.Rad(10)) ? Verdict.Pass : Verdict.Fail;
+            var verdict = range > (prism ? 5 : Num.Rad(10)) ? Verdict.Pass : fromCad ? Verdict.Warn : Verdict.Fail;
             Add("Joints", $"{n}: moves freely", verdict,
                 verdict == Verdict.Pass ? $"free from {U(lo)} to {U(hi)} before it hits another part ({samples} points checked, {baseline} touching at the start)"
                                         : $"it can only move {U(lo)} to {U(hi)}: the moving part overlaps another part. Check which parts belong to {j.Child.Name}.");

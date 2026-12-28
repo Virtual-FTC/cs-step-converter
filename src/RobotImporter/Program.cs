@@ -5,22 +5,22 @@ namespace RobotImporter;
 public static class Program
 {
     const string Usage = """
-        RobotImporter: turns a robot's STEP file into a game folder for the Virtual Robot Simulator
+        RobotImporter: turns a robot's STEP file or URDF into a game folder for the Virtual Robot Simulator
         (https://robotimporter.vrobotsim.online/configpage.html → "Choose the folder it made").
 
         Usage:
-          RobotImporter <robot.step>                Do everything: read, find wheels/motors/joints, write the config, build, test.
-          RobotImporter init  <robot.step>          Read the STEP file and write robot.config.json (no game folder yet).
+          RobotImporter <robot.step or .urdf>       Do everything: read, find wheels/motors/joints, write the config, build, test.
+          RobotImporter init  <robot.step or .urdf> Read the CAD file and write robot.config.json (no game folder yet).
           RobotImporter build <robot.config.json>   Build and test the game folder from an edited config.
           RobotImporter check <game folder>         Run the website's folder checks on a game folder.
           RobotImporter holdpath <game folder>      Make held pieces sit inside the robot, for a folder from any importer.
-          RobotImporter inspect <robot.step>        Show the STEP file's parts and assemblies.
+          RobotImporter inspect <robot.step>        Show the CAD file's parts and assemblies, or links and joints.
           RobotImporter preview <robot.step>        Get the shapes ready for RobotImporterUI's 3D view, without converting.
           RobotImporter selftest                    Build and test a made-up mecanum robot.
 
         Options:
-          --name "Robot Name"     name shown in the game (default: the STEP file's top assembly)
-          --out <folder>          where to put the robot's folder, "<STEP file's name> import" (default: next to the STEP file)
+          --name "Robot Name"     name shown in the game (default: the name in the CAD file)
+          --out <folder>          where to put the robot's folder, "<CAD file's name> import" (default: next to the CAD file)
           --work <folder>         the robot's folder itself, to give it another name
 
         Answers (it asks these questions before it starts, unless one of them or --yes is given):
@@ -49,6 +49,8 @@ public static class Program
           --shooter-parts "a;b"   the shooter's parts, when their names don't say so
           --yes                   ask nothing: use the saved answers or the guesses
           --ask                   ask even when the answers are piped in from a file or program
+
+        A URDF is a robot description with joints, such as the ACDC4Robot add-in exports from Fusion. Keep its meshes beside it.
 
         Nothing else has to be installed. STEP files are read with Open CASCADE Technology (https://dev.opencascade.org).
         """;
@@ -88,6 +90,14 @@ public static class Program
         {
             case "inspect":
             {
+                if (UrdfFile.Is(target))
+                {
+                    var u = UrdfFile.Read(target);
+                    Console.WriteLine($"{Path.GetFileName(target)}: robot \"{u.Name}\"{(u.MadeBy == "" ? "" : ", made by " + u.MadeBy)}, {u.Links.Count} links, {u.Joints.Count} joints");
+                    Console.WriteLine(u.TreeText());
+                    foreach (var note in u.Notes) Console.WriteLine("  * " + note);
+                    return 0;
+                }
                 var s = StepFile.Read(target);
                 Console.WriteLine($"{Path.GetFileName(target)}: {s.Schema}, made by {(s.OriginatingSystem == "" ? "unknown" : s.OriginatingSystem)}, units {s.LengthUnit}");
                 Console.WriteLine($"{s.EntityCount:N0} entities, {s.SolidCount} solids, {s.ProductNames.Count} parts/assemblies");
@@ -111,7 +121,7 @@ public static class Program
             case "preview":
             {
                 if (!File.Exists(target)) throw new FileNotFoundException("No such file: " + target);
-                StepFile.Read(target); // says what is wrong when it isn't a STEP file
+                if (!UrdfFile.Is(target)) StepFile.Read(target); // says what is wrong when it isn't a STEP file
                 var work = WorkFolder(target, opts);
                 // the same settings as the conversion, which then doesn't have to read the shapes again
                 var saved = Path.Combine(work, "robot.config.json");
@@ -134,6 +144,13 @@ public static class Program
             {
                 var work = WorkFolder(target, opts);
                 var cfgPath = Path.Combine(work, "robot.config.json");
+                if (File.Exists(cfgPath) && UrdfFile.Is(Json.Load<RobotConfig>(cfgPath).StepFile) != UrdfFile.Is(target))
+                {
+                    // the parts have other names in the other kind of file
+                    var keep = Path.Combine(work, $"robot.config.before-{DateTime.Now:yyyyMMdd-HHmmss}.json");
+                    File.Move(cfgPath, keep, true);
+                    Console.WriteLine($"The settings there are for the {(UrdfFile.Is(target) ? "STEP file" : "URDF")} with this name, so I'm starting over. The old ones are in {keep}.");
+                }
                 if (File.Exists(cfgPath))
                 {
                     Console.WriteLine($"Using the existing {cfgPath} (delete it to start over).");
@@ -188,7 +205,10 @@ public static class Program
                 foreach (var w in fresh.Drive.Wheels) w.SetKind(mecanum);
                 fresh.Drive.Type = cfg.Drive.Type;
             }
-            if (was.Shoot is Mechanisms.Turret or "none") (now.Shoot, now.Turret) = (was.Shoot, was.Turret);
+            // a range that came from the CAD's joint was measured from the old front, so the new one is right
+            bool fromCad = cad.Joints != null && was.Shoot == Mechanisms.Turret && now.Shoot == Mechanisms.Turret
+                && new Analyzer(cad, _ => { }).MakeConfig(cfg.StepFile, cfg.RobotName, cfg.OutputFolder, cfg.ForwardAxis).Mechanisms.Turret == was.Turret;
+            if (was.Shoot is Mechanisms.Turret or "none" && !fromCad) (now.Shoot, now.Turret) = (was.Shoot, was.Turret);
             return fresh;
         });
         Json.Save(cfgPath, cfg);
@@ -199,20 +219,21 @@ public static class Program
     {
         if (!File.Exists(step)) throw new FileNotFoundException("No such file: " + step);
         var work = WorkFolder(step, opts);
+        bool urdf = UrdfFile.Is(step);
         if (Questions.Interactive(opts)) // before the slow part
         {
             Console.WriteLine("Taking a quick look at your CAD file…");
-            var ready = StepGeometry.Cached(step, Path.Combine(work, "extracted"), new RobotConfig());
+            var ready = urdf ? StepGeometry.Extract(step, Path.Combine(work, "extracted"), new RobotConfig(), _ => { }) : StepGeometry.Cached(step, Path.Combine(work, "extracted"), new RobotConfig());
             Questions.Ask(opts, Console.In, Questions.FromNames(ready == null ? StepFile.QuickNames(step) : Array.Empty<string>()),
                 analyze: ready == null ? null : front => new Analyzer(ready, _ => { }).MakeConfig(step, "robot", work, front));
         }
-        var info = StepFile.Read(step);
-        Console.WriteLine($"STEP file: {info.SolidCount} solids, {info.ProductNames.Count} parts/assemblies, units {info.LengthUnit}, from {(info.OriginatingSystem == "" ? "unknown CAD" : info.OriginatingSystem)}");
-        if (info.SolidCount == 0) Console.WriteLine("WARNING: the STEP file has no solid bodies listed; there may be only surfaces in it.");
+        var info = urdf ? null : StepFile.Read(step);
+        if (info != null) Console.WriteLine($"STEP file: {info.SolidCount} solids, {info.ProductNames.Count} parts/assemblies, units {info.LengthUnit}, from {(info.OriginatingSystem == "" ? "unknown CAD" : info.OriginatingSystem)}");
+        if (info?.SolidCount == 0) Console.WriteLine("WARNING: the STEP file has no solid bodies listed; there may be only surfaces in it.");
         var seed = new RobotConfig();
         var cad = StepGeometry.Extract(step, Path.Combine(work, "extracted"), seed, Console.WriteLine);
         var analyzer = new Analyzer(cad, Console.WriteLine);
-        var name = opts.TryGetValue("name", out var n) ? n : info.RootName();
+        var name = opts.TryGetValue("name", out var n) ? n : info?.RootName() ?? UrdfFile.Read(step).Name.Replace('_', ' ');
         var cfg = analyzer.MakeConfig(step, GameFolder.CleanName(name), work);
         cfg = Questions.Apply(cfg, opts, front => new Analyzer(cad, Console.WriteLine).MakeConfig(step, GameFolder.CleanName(name), work, front));
         var path = Path.Combine(work, "robot.config.json");

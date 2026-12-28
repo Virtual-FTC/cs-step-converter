@@ -1,6 +1,6 @@
 # RobotImporter
 
-Turns an FTC robot's **STEP file** into a robot you can drive in the [Virtual Robot Simulator](https://robotimporter.vrobotsim.online).
+Turns an FTC robot's **STEP file** or **URDF** into a robot you can drive in the [Virtual Robot Simulator](https://robotimporter.vrobotsim.online).
 
 **[Download it](https://github.com/Virtual-FTC/cs-step-converter/releases/latest)** for Windows, Linux or macOS. There is nothing else to install.
 
@@ -9,14 +9,20 @@ Turns an FTC robot's **STEP file** into a robot you can drive in the [Virtual Ro
 ## Use it
 
 1. Extract the download, keep its files together, and open **`RobotImporterUI`** (on a Mac: `Robot Importer`).
-2. Choose your STEP file. Your robot appears in 3D.
+2. Choose your STEP file or URDF. Your robot appears in 3D.
 3. Check that the arrow points to the robot's front. If not, press another direction.
 4. Choose the file version: **v1** for the offline BioBuzz game, **v0** for the website.
 5. Answer what you know, and press **Convert**.
 
-The robot is saved in `MyRobot import`, next to the STEP file. If a check fails, change your answers and convert it again.
+The robot is saved in `MyRobot import`, next to your CAD file. If a check fails, change your answers and convert it again.
 
 > The programs aren't signed. On Windows, click *More info* > *Run anyway*. On a Mac, first run `xattr -dr com.apple.quarantine` on the extracted folder.
+
+## STEP or URDF?
+
+A STEP file has only shapes, so the importer has to work out what moves. A **URDF** also has the joints and their limits, so arms and slides move just as in your CAD.
+
+From Fusion, export one with the free [ACDC4Robot](https://github.com/bionicdl-sustech/ACDC4Robot) add-in: [how to set up your joints](docs/urdf.md).
 
 ## Put it in the game
 
@@ -30,6 +36,7 @@ The window is optional. `RobotImporter` does the same work:
 ```
 RobotImporter MyRobot.step                              asks a few questions, then converts
 RobotImporter MyRobot.step --yes                        asks nothing
+RobotImporter MyRobot.urdf                              the same, for a URDF
 RobotImporter build "MyRobot import/robot.config.json"  converts again after you edit the settings
 RobotImporter --help                                    everything else
 ```
@@ -50,6 +57,7 @@ To publish a release, raise `<Version>` in `RobotImporter.csproj`, push it, and 
 
 ## More
 
+- [Using a URDF](docs/urdf.md): exporting one from Fusion, with joints and limits
 - [Questions and options](docs/questions.md): what each answer does, and its flag
 - [Reference](docs/reference.md): how it works, the config file, the game folder format and the source files
 

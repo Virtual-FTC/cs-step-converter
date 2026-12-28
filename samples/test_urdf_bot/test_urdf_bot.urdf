@@ -1,0 +1,264 @@
+<?xml version='1.0' encoding='utf-8'?>
+<robot name="Test_URDF_Bot">
+    <!--Laid out like the URDFs of ACDC4Robot: https://github.com/bionicdl-sustech/ACDC4Robot-->
+    <link name="base_link">
+        <inertial>
+            <mass value="6"/>
+            <inertia ixx="0.01" iyy="0.01" izz="0.01" ixy="0" iyz="0" ixz="0"/>
+        </inertial>
+        <visual name="base_link_visual">
+            <origin xyz="0 0 0.005" rpy="3.061119797 0.136591905 -2.10550749"/>
+            <geometry>
+                <mesh filename="meshes/base_link.stl" scale="0.001 0.001 0.001"/>
+            </geometry>
+        </visual>
+        <collision name="base_link_collision">
+            <origin xyz="0 0 0.005" rpy="3.061119797 0.136591905 -2.10550749"/>
+            <geometry>
+                <mesh filename="meshes/base_link.stl" scale="0.001 0.001 0.001"/>
+            </geometry>
+        </collision>
+    </link>
+    <link name="Mecanum_Wheel_FL_1">
+        <inertial>
+            <mass value="0.4"/>
+            <inertia ixx="0.01" iyy="0.01" izz="0.01" ixy="0" iyz="0" ixz="0"/>
+        </inertial>
+        <visual name="Mecanum_Wheel_FL_1_visual">
+            <origin xyz="0.116818981 -0.24627066 0.118600538" rpy="2.992198087 0.052867562 2.779227966"/>
+            <geometry>
+                <mesh filename="meshes/Mecanum_Wheel_FL_1.stl" scale="0.001 0.001 0.001"/>
+            </geometry>
+        </visual>
+        <collision name="Mecanum_Wheel_FL_1_collision">
+            <origin xyz="0.116818981 -0.24627066 0.118600538" rpy="2.992198087 0.052867562 2.779227966"/>
+            <geometry>
+                <mesh filename="meshes/Mecanum_Wheel_FL_1.stl" scale="0.001 0.001 0.001"/>
+            </geometry>
+        </collision>
+    </link>
+    <link name="Mecanum_Wheel_FR_1">
+        <inertial>
+            <mass value="0.4"/>
+            <inertia ixx="0.01" iyy="0.01" izz="0.01" ixy="0" iyz="0" ixz="0"/>
+        </inertial>
+        <visual name="Mecanum_Wheel_FR_1_visual">
+            <origin xyz="0.022140312 0.215904596 0.160252963" rpy="2.993098843 -0.055362821 1.387304442"/>
+            <geometry>
+                <mesh filename="meshes/Mecanum_Wheel_FR_1.stl" scale="0.001 0.001 0.001"/>
+            </geometry>
+        </visual>
+        <collision name="Mecanum_Wheel_FR_1_collision">
+            <origin xyz="0.022140312 0.215904596 0.160252963" rpy="2.993098843 -0.055362821 1.387304442"/>
+            <geometry>
+                <mesh filename="meshes/Mecanum_Wheel_FR_1.stl" scale="0.001 0.001 0.001"/>
+            </geometry>
+        </collision>
+    </link>
+    <link name="Mecanum_Wheel_BL_1">
+        <inertial>
+            <mass value="0.4"/>
+            <inertia ixx="0.01" iyy="0.01" izz="0.01" ixy="0" iyz="0" ixz="0"/>
+        </inertial>
+        <visual name="Mecanum_Wheel_BL_1_visual">
+            <origin xyz="-0.241887788 -0.175952554 0.066760744" rpy="3.063435106 -0.1379242 -0.011413487"/>
+            <geometry>
+                <mesh filename="meshes/Mecanum_Wheel_BL_1.stl" scale="0.001 0.001 0.001"/>
+            </geometry>
+        </visual>
+        <collision name="Mecanum_Wheel_BL_1_collision">
+            <origin xyz="-0.241887788 -0.175952554 0.066760744" rpy="3.063435106 -0.1379242 -0.011413487"/>
+            <geometry>
+                <mesh filename="meshes/Mecanum_Wheel_BL_1.stl" scale="0.001 0.001 0.001"/>
+            </geometry>
+        </collision>
+    </link>
+    <link name="Mecanum_Wheel_BR_1">
+        <inertial>
+            <mass value="0.4"/>
+            <inertia ixx="0.01" iyy="0.01" izz="0.01" ixy="0" iyz="0" ixz="0"/>
+        </inertial>
+        <visual name="Mecanum_Wheel_BR_1_visual">
+            <origin xyz="0.174848883 0.054489916 0.130540098" rpy="-3.111806907 -0.15560485 -1.419136954"/>
+            <geometry>
+                <mesh filename="meshes/Mecanum_Wheel_BR_1.stl" scale="0.001 0.001 0.001"/>
+            </geometry>
+        </visual>
+        <collision name="Mecanum_Wheel_BR_1_collision">
+            <origin xyz="0.174848883 0.054489916 0.130540098" rpy="-3.111806907 -0.15560485 -1.419136954"/>
+            <geometry>
+                <mesh filename="meshes/Mecanum_Wheel_BR_1.stl" scale="0.001 0.001 0.001"/>
+            </geometry>
+        </collision>
+    </link>
+    <link name="Arm_v3_1">
+        <inertial>
+            <mass value="0.4"/>
+            <inertia ixx="0.01" iyy="0.01" izz="0.01" ixy="0" iyz="0" ixz="0"/>
+        </inertial>
+        <visual name="Arm_v3_1_visual">
+            <origin xyz="-0.133292648 -0.19904826 -0.085368965" rpy="-3.018327431 -0.099744906 -2.822975117"/>
+            <geometry>
+                <mesh filename="meshes/Arm_v3_1.stl" scale="0.001 0.001 0.001"/>
+            </geometry>
+        </visual>
+        <collision name="Arm_v3_1_collision">
+            <origin xyz="-0.133292648 -0.19904826 -0.085368965" rpy="-3.018327431 -0.099744906 -2.822975117"/>
+            <geometry>
+                <mesh filename="meshes/Arm_v3_1.stl" scale="0.001 0.001 0.001"/>
+            </geometry>
+        </collision>
+    </link>
+    <link name="Arm_cover_1">
+        <inertial>
+            <mass value="0.4"/>
+            <inertia ixx="0.01" iyy="0.01" izz="0.01" ixy="0" iyz="0" ixz="0"/>
+        </inertial>
+        <visual name="Arm_cover_1_visual">
+            <origin xyz="0.069616194 0.105705201 -0.208319457" rpy="-2.983207328 0.002652324 2.066581099"/>
+            <geometry>
+                <mesh filename="meshes/Arm_cover_1.stl" scale="0.001 0.001 0.001"/>
+            </geometry>
+        </visual>
+        <collision name="Arm_cover_1_collision">
+            <origin xyz="0.069616194 0.105705201 -0.208319457" rpy="-2.983207328 0.002652324 2.066581099"/>
+            <geometry>
+                <mesh filename="meshes/Arm_cover_1.stl" scale="0.001 0.001 0.001"/>
+            </geometry>
+        </collision>
+    </link>
+    <link name="Claw_1">
+        <inertial>
+            <mass value="0.4"/>
+            <inertia ixx="0.01" iyy="0.01" izz="0.01" ixy="0" iyz="0" ixz="0"/>
+        </inertial>
+        <visual name="Claw_1_visual">
+            <origin xyz="0.263924848 0.022163666 0.176958883" rpy="-3.021737212 0.10382323 0.672605544"/>
+            <geometry>
+                <mesh filename="meshes/Claw_1.stl" scale="0.001 0.001 0.001"/>
+            </geometry>
+        </visual>
+        <collision name="Claw_1_collision">
+            <origin xyz="0.263924848 0.022163666 0.176958883" rpy="-3.021737212 0.10382323 0.672605544"/>
+            <geometry>
+                <mesh filename="meshes/Claw_1.stl" scale="0.001 0.001 0.001"/>
+            </geometry>
+        </collision>
+    </link>
+    <link name="Slide_1">
+        <inertial>
+            <mass value="0.4"/>
+            <inertia ixx="0.01" iyy="0.01" izz="0.01" ixy="0" iyz="0" ixz="0"/>
+        </inertial>
+        <visual name="Slide_1_visual">
+            <origin xyz="-0.029271247 -0.036907098 0.109809199" rpy="-3.117096732 0.156517556 -0.731708346"/>
+            <geometry>
+                <mesh filename="meshes/Slide_1.stl" scale="0.001 0.001 0.001"/>
+            </geometry>
+        </visual>
+        <collision name="Slide_1_collision">
+            <origin xyz="-0.029271247 -0.036907098 0.109809199" rpy="-3.117096732 0.156517556 -0.731708346"/>
+            <geometry>
+                <mesh filename="meshes/Slide_1.stl" scale="0.001 0.001 0.001"/>
+            </geometry>
+        </collision>
+    </link>
+    <link name="Turret_1">
+        <inertial>
+            <mass value="0.4"/>
+            <inertia ixx="0.01" iyy="0.01" izz="0.01" ixy="0" iyz="0" ixz="0"/>
+        </inertial>
+        <visual name="Turret_1_visual">
+            <origin xyz="0.119292686 0.135353637 0.041792918" rpy="3.058827998 0.135221001 -2.139236874"/>
+            <geometry>
+                <mesh filename="meshes/Turret_1.stl" scale="0.001 0.001 0.001"/>
+            </geometry>
+        </visual>
+        <collision name="Turret_1_collision">
+            <origin xyz="0.119292686 0.135353637 0.041792918" rpy="3.058827998 0.135221001 -2.139236874"/>
+            <geometry>
+                <mesh filename="meshes/Turret_1.stl" scale="0.001 0.001 0.001"/>
+            </geometry>
+        </collision>
+    </link>
+    <link name="Flywheel_1">
+        <inertial>
+            <mass value="0.4"/>
+            <inertia ixx="0.01" iyy="0.01" izz="0.01" ixy="0" iyz="0" ixz="0"/>
+        </inertial>
+        <visual name="Flywheel_1_visual">
+            <origin xyz="0.193051345 0.023656258 -0.075640992" rpy="2.991339176 0.050357674 2.745764783"/>
+            <geometry>
+                <mesh filename="meshes/Flywheel_1.stl" scale="0.001 0.001 0.001"/>
+            </geometry>
+        </visual>
+        <collision name="Flywheel_1_collision">
+            <origin xyz="0.193051345 0.023656258 -0.075640992" rpy="2.991339176 0.050357674 2.745764783"/>
+            <geometry>
+                <mesh filename="meshes/Flywheel_1.stl" scale="0.001 0.001 0.001"/>
+            </geometry>
+        </collision>
+    </link>
+    <joint name="Mecanum_Wheel_FL_1_Joint_1" type="continuous">
+        <origin xyz="-0.235 0.15 0.052" rpy="0.983632996 -0.611543061 0.36494475"/>
+        <parent link="base_link"/>
+        <child link="Mecanum_Wheel_FL_1"/>
+        <axis xyz="0.764842187 -0.644217687 0"/>
+    </joint>
+    <joint name="Mecanum_Wheel_FR_1_Joint_2" type="continuous">
+        <origin xyz="0.235 0.15 0.052" rpy="2.912198132 -0.921869091 -1.285702034"/>
+        <parent link="base_link"/>
+        <child link="Mecanum_Wheel_FR_1"/>
+        <axis xyz="0.169967143 -0.98544973 0"/>
+    </joint>
+    <joint name="Mecanum_Wheel_BL_1_Joint_3" type="continuous">
+        <origin xyz="-0.235 -0.15 0.052" rpy="3.061119797 0.136591905 -2.10550749"/>
+        <parent link="base_link"/>
+        <child link="Mecanum_Wheel_BL_1"/>
+        <axis xyz="-0.504846105 -0.863209367 0"/>
+    </joint>
+    <joint name="Mecanum_Wheel_BR_1_Joint_4" type="continuous">
+        <origin xyz="0.235 -0.15 0.052" rpy="1.901013888 0.324437222 -3.032758406"/>
+        <parent link="base_link"/>
+        <child link="Mecanum_Wheel_BR_1"/>
+        <axis xyz="-0.942222341 -0.33498815 0"/>
+    </joint>
+    <joint name="Arm_v3_1_Joint_5" type="revolute">
+        <origin xyz="0.01 -0.14 0.23" rpy="0.75038794 -0.25009057 -2.882119472"/>
+        <parent link="base_link"/>
+        <child link="Arm_v3_1"/>
+        <axis xyz="-0.936456687 0.350783228 0"/>
+        <limit lower="-0.34906585" upper="0.610865238" effort="100" velocity="100"/>
+    </joint>
+    <joint name="Arm_cover_1_Joint_6" type="fixed">
+        <origin xyz="-0.042187159 -0.084115901 0.104445004" rpy="-0.766678631 0.889496505 0.32022024"/>
+        <parent link="Arm_v3_1"/>
+        <child link="Arm_cover_1"/>
+    </joint>
+    <joint name="Claw_1_Joint_7" type="continuous">
+        <origin xyz="-0.085184355 -0.198901925 0.215189799" rpy="2.890754425 0.917869975 -2.241252811"/>
+        <parent link="Arm_v3_1"/>
+        <child link="Claw_1"/>
+        <axis xyz="0.186512369 0.982452613 0"/>
+    </joint>
+    <joint name="Slide_1_Joint_8" type="prismatic">
+        <origin xyz="0.15 0 0.1" rpy="2.631639731 0.37818971 0.583500964"/>
+        <parent link="base_link"/>
+        <child link="Slide_1"/>
+        <axis xyz="-0.36923871 0.453641817 -0.811093014"/>
+        <limit lower="0" upper="0.15" effort="100" velocity="100"/>
+    </joint>
+    <joint name="Turret_1_Joint_9" type="revolute">
+        <origin xyz="0 0.04 0.105" rpy="-2.666428128 0.007693039 -0.014951771"/>
+        <parent link="base_link"/>
+        <child link="Turret_1"/>
+        <axis xyz="0.007692963 0.457471215 0.889191153"/>
+        <limit lower="-1.570796327" upper="0.523598776" effort="100" velocity="100"/>
+    </joint>
+    <joint name="Flywheel_1_Joint_10" type="continuous">
+        <origin xyz="0.000177094 0.010531086 -0.056027358" rpy="0.976970043 -0.625510622 0.3596208"/>
+        <parent link="Turret_1"/>
+        <child link="Flywheel_1"/>
+        <axis xyz="0.753902254 -0.656986599 0"/>
+    </joint>
+</robot>
