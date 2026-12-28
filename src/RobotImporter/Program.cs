@@ -15,11 +15,13 @@ public static class Program
           RobotImporter check <game folder>         Run the website's folder checks on a game folder.
           RobotImporter holdpath <game folder>      Make held pieces sit inside the robot, for a folder from any importer.
           RobotImporter inspect <robot.step>        Show the STEP file's parts and assemblies.
+          RobotImporter preview <robot.step>        Get the shapes ready for RobotImporterUI's 3D view, without converting.
           RobotImporter selftest                    Build and test a made-up mecanum robot.
 
         Options:
           --name "Robot Name"     name shown in the game (default: the STEP file's top assembly)
-          --out <folder>          where to put the work folder (default: next to the STEP file)
+          --out <folder>          where to put the robot's folder, "<STEP file's name> import" (default: next to the STEP file)
+          --work <folder>         the robot's folder itself, to give it another name
 
         Answers (it asks these questions before it starts, unless one of them or --yes is given):
           --target website|offline  where you'll play it. website: one shooter that shoots one way, and no turning turret,
@@ -75,7 +77,7 @@ public static class Program
         }
         if (pos.Count == 0) { Console.WriteLine(Usage); return 0; }
         string cmd = pos[0].ToLowerInvariant();
-        if (cmd is "init" or "build" or "check" or "inspect" or "holdpath" or "run") { if (pos.Count < 2) { Console.WriteLine(Usage); return 1; } }
+        if (cmd is "init" or "build" or "check" or "inspect" or "holdpath" or "preview" or "run") { if (pos.Count < 2) { Console.WriteLine(Usage); return 1; } }
         else if (cmd == "selftest") return SelfTest.Run();
         else { pos.Insert(0, "run"); cmd = "run"; }
 
@@ -105,6 +107,18 @@ public static class Program
                 PrintCheck(r);
                 return r.Ok ? 0 : 2;
             }
+            case "preview":
+            {
+                if (!File.Exists(target)) throw new FileNotFoundException("No such file: " + target);
+                StepFile.Read(target); // says what is wrong when it isn't a STEP file
+                var work = WorkFolder(target, opts);
+                // the same settings as the conversion, which then doesn't have to read the shapes again
+                var saved = Path.Combine(work, "robot.config.json");
+                var cad = StepGeometry.Extract(target, Path.Combine(work, "extracted"), File.Exists(saved) ? Json.Load<RobotConfig>(saved) : new RobotConfig(), Console.WriteLine);
+                Console.WriteLine("Looking for the wheels and the moving parts\u2026");
+                Console.WriteLine("Preview: " + Preview.Write(target, work, cad, opts.GetValueOrDefault("front", "auto")));
+                return 0;
+            }
             case "init":
             {
                 var (cfg, path) = Init(target, opts, overwrite: true);
@@ -122,6 +136,7 @@ public static class Program
                 if (File.Exists(cfgPath))
                 {
                     Console.WriteLine($"Using the existing {cfgPath} (delete it to start over).");
+                    Moved(cfgPath, target);
                     if (Questions.Interactive(opts)) Questions.Ask(opts, Console.In, Questions.Saved(Json.Load<RobotConfig>(cfgPath)), saved: true);
                     if (Questions.AnyFlag(opts)) UpdateSaved(cfgPath, opts);
                 }
@@ -131,10 +146,22 @@ public static class Program
         }
     }
 
+    /// <summary>The robot's folder may have been moved or copied since the config was made: read and save here, not in the old place.</summary>
+    static void Moved(string cfgPath, string step)
+    {
+        var cfg = Json.Load<RobotConfig>(cfgPath);
+        var (file, work) = (Path.GetFullPath(step), Path.GetDirectoryName(Path.GetFullPath(cfgPath))!);
+        bool ownFolder = cfg.OutputFolder != "" && cfg.OutputFolder != Path.Combine(Path.GetDirectoryName(cfg.StepFile) ?? "", Path.GetFileName(work)); // somebody chose another one
+        if (cfg.StepFile == file && (cfg.OutputFolder == work || ownFolder)) return;
+        cfg.StepFile = file;
+        if (!ownFolder || !Directory.Exists(cfg.OutputFolder)) cfg.OutputFolder = work;
+        Json.Save(cfgPath, cfg);
+    }
+
     static string WorkFolder(string step, Dictionary<string, string> opts)
     {
         var root = opts.TryGetValue("out", out var o) ? o : Path.GetDirectoryName(Path.GetFullPath(step))!;
-        var dir = Path.Combine(root, Path.GetFileNameWithoutExtension(step) + " import");
+        var dir = opts.TryGetValue("work", out var own) ? Path.GetFullPath(own) : Path.Combine(root, Path.GetFileNameWithoutExtension(step) + " import");
         Directory.CreateDirectory(dir);
         return dir;
     }

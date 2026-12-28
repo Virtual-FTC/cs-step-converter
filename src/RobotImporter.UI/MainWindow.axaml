@@ -85,7 +85,7 @@
 
           <TextBlock Classes="label" Text="Save in" />
           <Grid ColumnDefinitions="*,Auto">
-            <TextBox x:Name="SaveBox" Watermark="Next to the STEP file" />
+            <TextBox x:Name="SaveBox" Watermark="A new folder next to the STEP file" />
             <Button x:Name="BrowseSave" Grid.Column="1" Margin="6,0,0,0" Content="Browse…" />
           </Grid>
         </StackPanel>
@@ -110,6 +110,10 @@
           <Button x:Name="FromSide" Content="Side" />
           <Button x:Name="FromBack" Content="Back" />
           <Button x:Name="FromTop" Content="Top" />
+        </StackPanel>
+        <StackPanel x:Name="Stages" Orientation="Horizontal" Spacing="12">
+          <RadioButton x:Name="ShowCad" GroupName="Stage" Content="CAD file" />
+          <RadioButton x:Name="ShowConverted" GroupName="Stage" Content="Converted" />
         </StackPanel>
         <CheckBox x:Name="ShowWheels" IsChecked="True" Content="Wheels (the game draws its own)" />
         <CheckBox x:Name="ShowBoxes" IsChecked="True" Content="Pick-up and shooting boxes" />

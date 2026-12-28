@@ -62,8 +62,9 @@ After that, `dotnet run` in `src/RobotImporter` works too on Windows and macOS. 
 
 ## Use
 
-With a window: open `RobotImporterUI` (on a Mac: `Robot Importer`), choose or drop your STEP file, answer what you know, and press **Convert**.
-It shows the robot in 3D with the pick-up and shooting boxes and the held pieces, and sliders move its joints, turret, blocker and flip-down bar.
+With a window: open `RobotImporterUI` (on a Mac: `Robot Importer`), and choose or drop your STEP file. The robot appears in 3D, with its wheels and moving parts in colour
+and an arrow to its front. Answer what you know and press **Convert**. The view then shows the converted robot, with the pick-up and shooting boxes and the held pieces;
+sliders move its joints, turret, blocker and flip-down bar. It's saved in a folder of its own next to the STEP file, unless you change **Save in**.
 **Look at a game folder…** shows a robot that was made earlier. The window is optional: it runs the `RobotImporter` program, which has to be in the same folder.
 
 In a terminal:
@@ -150,6 +151,7 @@ RobotImporter init    MyRobot.step                     only find things and writ
 RobotImporter build   "MyRobot import/robot.config.json"
 RobotImporter check   "MyRobot import/Team 1234 Bot game folder"   the website's checks
 RobotImporter inspect MyRobot.step                     parts and assemblies
+RobotImporter preview MyRobot.step                     the shapes for RobotImporterUI's 3D view, without converting
 RobotImporter selftest                                 a built-in test robot
 ```
 

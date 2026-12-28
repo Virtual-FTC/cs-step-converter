@@ -244,4 +244,5 @@ public static class Json
 [JsonSerializable(typeof(ExtractResult))]
 [JsonSerializable(typeof(CadPart))]
 [JsonSerializable(typeof(RobotConfig))]
+[JsonSerializable(typeof(PreviewFile))]
 public sealed partial class JsonTypes : JsonSerializerContext { }

@@ -15,7 +15,7 @@ public sealed record Check(string Verdict, string Title, string Detail)
 public sealed class Outcome
 {
     public int ExitCode;
-    public string? GameFolder, Report, Error;
+    public string? GameFolder, Report, Preview, Error;
     public readonly List<Check> Checks = new();
 }
 
@@ -61,6 +61,7 @@ public static partial class Converter
     {
         if (CheckLine().Match(text) is { Success: true } m) r.Checks.Add(new(m.Groups[1].Value, m.Groups[2].Value, InWindowWords(m.Groups[3].Value)));
         else if (text.StartsWith("Game folder: ")) r.GameFolder = text["Game folder: ".Length..].Trim();
+        else if (text.StartsWith("Preview: ")) r.Preview = text["Preview: ".Length..].Trim();
         else if (text.StartsWith("Report: ")) r.Report = text["Report: ".Length..].Trim();
         else if (text.StartsWith("ERROR: ")) r.Error = text["ERROR: ".Length..].Trim();
     }
@@ -73,9 +74,9 @@ public static partial class Converter
     [GeneratedRegex(@"^\s+\[(PASS|WARN|FAIL)\s*\] (.*?)(?: — |: (?="")|$)(.*)$")]
     private static partial Regex CheckLine();
 
-    /// <summary>The folder RobotImporter puts everything in.</summary>
-    public static string WorkFolder(string step, string? saveIn) =>
-        Path.Combine(string.IsNullOrWhiteSpace(saveIn) ? Path.GetDirectoryName(Path.GetFullPath(step))! : saveIn, Path.GetFileNameWithoutExtension(step) + " import");
+    /// <summary>The robot's own folder, where RobotImporter puts everything: next to the STEP file, or in another folder.</summary>
+    public static string WorkFolder(string step, string? inside = null) =>
+        Path.Combine(inside ?? Path.GetDirectoryName(Path.GetFullPath(step))!, Path.GetFileNameWithoutExtension(step) + " import");
 
     /// <summary>The answers in a robot.config.json, by the name of the flag they are for. Empty when there is none, or it can't be read.</summary>
     public static Dictionary<string, string> SavedAnswers(string configFile)

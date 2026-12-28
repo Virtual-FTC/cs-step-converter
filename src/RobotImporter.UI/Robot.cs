@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Numerics;
+using System.Text.Json;
 using System.Xml.Linq;
 
 namespace RobotImporter.UI;
@@ -22,6 +23,8 @@ public sealed class Part
     public Mover? Mover;
     public Part? Parent;
     public bool IsWheel;
+    /// <summary>Small things in a big CAD file, left out while the view is moving.</summary>
+    public bool Detail;
 
     public Matrix4x4 Place => (Mover?.Motion(Mover.Value) ?? Matrix4x4.Identity) * (Parent?.Place ?? Matrix4x4.Identity);
 }
@@ -49,6 +52,9 @@ public sealed class Robot
     public readonly List<PickBox> Boxes = new();
     public readonly List<Held> Pieces = new();
     public Vector3 Low, High;
+    /// <summary>The CAD file as it is, before converting.</summary>
+    public bool IsPreview;
+    public int Solids;
     public int Triangles => Parts.Where(p => !p.IsWheel).Sum(p => p.Points.Length / 3);
 
     public static bool IsGameFolder(string folder) => File.Exists(Path.Combine(folder, "robotfile.urdf"));
@@ -115,11 +121,59 @@ public sealed class Robot
             }
         }
 
-        r.Low = new Vector3(float.MaxValue); r.High = new Vector3(float.MinValue);
-        foreach (var p in r.Parts.SelectMany(p => p.Points)) { r.Low = Vector3.Min(r.Low, p); r.High = Vector3.Max(r.High, p); }
         if (r.Parts.All(p => p.Points.Length == 0)) throw new InvalidDataException("This game folder has no shapes in it (no .stl files).");
+        r.Measure();
         return r;
     }
+
+    void Measure()
+    {
+        Low = new Vector3(float.MaxValue); High = new Vector3(float.MinValue);
+        foreach (var part in Parts) foreach (var p in part.Points) { Low = Vector3.Min(Low, p); High = Vector3.Max(High, p); }
+    }
+
+    /// <summary>The preview.json that `RobotImporter preview` writes (see Preview.cs there): the CAD file, standing the way it will in the game.</summary>
+    public static Robot LoadPreview(string file)
+    {
+        using var doc = JsonDocument.Parse(File.ReadAllText(file));
+        var root = doc.RootElement;
+        Vector3 Get(string name) { var a = root.GetProperty(name); return new(a[0].GetSingle(), a[1].GetSingle(), a[2].GetSingle()); }
+        Vector3 origin = Get("origin"), left = Get("left"), up = Get("up"), forward = Get("forward");
+        Vector3 Stand(Vector3 p) { p -= origin; return new(-Vector3.Dot(p, left), Vector3.Dot(p, up), -Vector3.Dot(p, forward)); }
+
+        var solids = root.GetProperty("parts").EnumerateArray()
+            .Select(p => (stl: p.GetProperty("stl").GetString()!, path: p.GetProperty("path").GetString()!, kind: p.GetProperty("kind").GetString()!, size: p.GetProperty("size").GetDouble()))
+            .OrderByDescending(p => p.size).ToList();
+        var folder = Path.GetDirectoryName(file)!;
+        var shapes = new Vector3[solids.Count][];
+        Parallel.For(0, solids.Count, i =>
+        {
+            shapes[i] = ReadStl(Path.Combine(folder, solids[i].stl));
+            for (int k = 0; k < shapes[i].Length; k++) shapes[i][k] = Stand(shapes[i][k]);
+        });
+
+        var r = new Robot { Folder = folder, IsPreview = true, Solids = solids.Count };
+        // neighbouring assemblies get a slightly different grey. Everything of one colour is drawn at once, which is much faster than thousands of parts
+        var assemblies = new Dictionary<string, int>();
+        var batches = new Dictionary<(Vector3, bool), List<Vector3[]>>();
+        int triangles = 0;
+        for (int i = 0; i < solids.Count; i++)
+        {
+            var key = string.Join('/', solids[i].path.Split('/').Take(2));
+            if (!assemblies.TryGetValue(key, out int n)) assemblies[key] = n = assemblies.Count;
+            var colour = solids[i].kind switch { "wheel" => Wheel, "turret" => Turret, "blocker" => Blocker, "flipbar" => Bar, "joint" => Others[0], _ => Greys[n % Greys.Length] };
+            triangles += shapes[i].Length / 3;
+            var batch = (colour, triangles > QuickTriangles);
+            if (!batches.TryGetValue(batch, out var l)) batches[batch] = l = new();
+            l.Add(shapes[i]);
+        }
+        foreach (var ((colour, detail), l) in batches) r.Parts.Add(new Part { Points = l.SelectMany(p => p).ToArray(), Colour = colour, Detail = detail });
+        r.Measure();
+        return r;
+    }
+
+    const int QuickTriangles = 300_000; // how many are drawn while the view is moving
+    static readonly Vector3[] Greys = { new(0.66f, 0.70f, 0.76f), new(0.56f, 0.60f, 0.68f), new(0.74f, 0.74f, 0.72f), new(0.60f, 0.67f, 0.68f), new(0.70f, 0.66f, 0.70f) };
 
     void Add(Part part, Mover m)
     {

@@ -37,11 +37,16 @@ public sealed class RobotView : Control
         sharpen.Stop();
     }
 
-    public void Show(Robot? robot)
+    /// <summary>Shows another robot. The same robot in another state is seen from the same place.</summary>
+    public void Show(Robot? robot, bool sameRobot = false)
     {
+        bool stay = sameRobot && Robot != null;
         Robot = robot;
-        Look(145, 25);
+        if (stay) Changed(); else Look(145, 25);
     }
+
+    /// <summary>Makes everything fit in the view again, from the same side.</summary>
+    public void Fit() => Look(camera.Yaw, camera.Pitch);
 
     /// <summary>Looks from another side, with the whole robot in view.</summary>
     public void Look(float yaw, float pitch)
@@ -141,7 +146,7 @@ public sealed class RobotView : Control
         renderer.Begin(w, h, camera, 0xFF2B313B, 0xFF1A1E25);
         if (Robot is not { } robot) return;
         foreach (var part in robot.Parts)
-            if (!part.IsWheel || ShowWheels) renderer.Triangles(part.Points, part.Place, part.Colour);
+            if ((!part.IsWheel || ShowWheels) && (smooth || !part.Detail)) renderer.Triangles(part.Points, part.Place, part.Colour);
         if (ShowPieces)
             foreach (var piece in robot.Pieces)
                 renderer.Triangles(Ball, Matrix4x4.CreateScale(piece.Radius) * Matrix4x4.CreateTranslation(piece.At), piece.Nectar ? Nectar : Pollen);

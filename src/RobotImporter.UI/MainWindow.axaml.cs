@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.Json;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
@@ -16,7 +17,10 @@ public sealed partial class MainWindow : Window
     static readonly (string, string)[] YesNo = { ("", "Not sure"), ("yes", "Yes"), ("no", "No") };
 
     readonly Arguments arguments;
-    CancellationTokenSource? running;
+    CancellationTokenSource? running, previewing;
+    Task preview = Task.CompletedTask;
+    Robot? cad, converted; // the two things the view can show
+    bool Converting => running != null;
     string? gameFolder, report;
 
     public MainWindow() : this(new Arguments(null, null)) { }
@@ -39,6 +43,7 @@ public sealed partial class MainWindow : Window
         Fill(Blocker, YesNo);
         Fill(Wheels, ("", "Not sure"), ("mecanum", "Mecanum wheels"), ("plain", "Plain wheels"));
         foreach (var box in new[] { Target, Kind, Aim }) box.SelectionChanged += (_, _) => ShowQuestions();
+        FrontAxis.SelectionChanged += (_, _) => { if (!fillingIn && !Converting) StartPreview(); };
         ShowQuestions();
 
         StepBox.TextChanged += (_, _) => StepChosen();
@@ -52,7 +57,7 @@ public sealed partial class MainWindow : Window
             });
             if (files.FirstOrDefault()?.TryGetLocalPath() is { } path) StepBox.Text = path;
         };
-        BrowseSave.Click += async (_, _) => { if (await ChooseFolder("Where should the robot be saved?") is { } path) SaveBox.Text = path; };
+        BrowseSave.Click += async (_, _) => { if (await ChooseFolder("Where should the robot's folder be made?") is { } path) SaveBox.Text = File.Exists(PathIn(StepBox)) ? Converter.WorkFolder(PathIn(StepBox), path) : path; };
         OpenFolder.Click += async (_, _) => { if (await ChooseFolder("Choose a game folder") is { } path) Open(path); };
         Convert.Click += async (_, _) => { if (running != null) running.Cancel(); else await Start(); };
 
@@ -60,6 +65,8 @@ public sealed partial class MainWindow : Window
         FromSide.Click += (_, _) => View.Look(90, 8);
         FromBack.Click += (_, _) => View.Look(0, 8);
         FromTop.Click += (_, _) => View.Look(180, 90);
+        ShowCad.IsCheckedChanged += (_, _) => { if (ShowCad.IsChecked == true && cad != null && View.Robot != cad) Display(cad); };
+        ShowConverted.IsCheckedChanged += (_, _) => { if (ShowConverted.IsChecked == true && converted != null && View.Robot != converted) Display(converted); };
         ShowWheels.IsCheckedChanged += (_, _) => { View.ShowWheels = ShowWheels.IsChecked == true; View.Changed(); };
         ShowBoxes.IsCheckedChanged += (_, _) => { View.ShowBoxes = ShowBoxes.IsChecked == true; View.Changed(); };
         ShowPieces.IsCheckedChanged += (_, _) => { View.ShowPieces = ShowPieces.IsChecked == true; View.Changed(); };
@@ -70,7 +77,7 @@ public sealed partial class MainWindow : Window
 
         AddHandler(DragDrop.DragOverEvent, (_, e) => e.DragEffects = running == null && Dropped(e) != null ? DragDropEffects.Copy : DragDropEffects.None);
         AddHandler(DragDrop.DropEvent, (_, e) => { if (running == null && Dropped(e) is { } path) Open(path); });
-        Closing += (_, _) => running?.Cancel();
+        Closing += (_, _) => { running?.Cancel(); previewing?.Cancel(); };
         Opened += async (_, _) =>
         {
             if (arguments.Open is { } path) Open(path);
@@ -113,21 +120,44 @@ public sealed partial class MainWindow : Window
     /// <summary>The path in the box. Windows' "Copy as path" puts quotes round it.</summary>
     static string PathIn(TextBox box) => Text(box).Trim('"');
 
-    string filledFrom = "";
-    bool filledIn;
+    string filledFrom = "", chosen = "", suggested = "";
+    bool filledIn, fillingIn;
 
     void StepChosen()
     {
         var step = PathIn(StepBox);
+        bool newRobot = File.Exists(step) && step != chosen;
+        if (newRobot)
+        {
+            chosen = step;
+            // its own folder next to it, or where the last robot's folder was put
+            var elsewhere = PathIn(SaveBox) is var now && now != "" && now != suggested ? File.Exists(now) ? null : now.EndsWith(" import") ? Path.GetDirectoryName(now) : now : null;
+            var folder = Converter.WorkFolder(step, elsewhere);
+            if (elsewhere == null) suggested = folder;
+            SaveBox.Text = folder; // comes back here, for the saved answers
+            SaveBox.CaretIndex = folder.Length; // the end of the path says the most
+        }
+        ToolTip.SetTip(SaveBox, SaveBox.Text);
         string config = "";
-        if (File.Exists(step) && !Directory.Exists(step)) config = Path.Combine(Converter.WorkFolder(step, PathIn(SaveBox)), "robot.config.json");
+        if (File.Exists(step)) config = Path.Combine(RobotFolder(step), "robot.config.json");
+        ReadSaved(config);
+        if (newRobot) StartPreview();
+    }
+
+    /// <summary>Where everything about this robot goes: what the "Save in" box says.</summary>
+    string RobotFolder(string step) => PathIn(SaveBox) is { Length: > 0 } folder ? folder : Converter.WorkFolder(step);
+
+    void ReadSaved(string config)
+    {
         SavedPanel.IsVisible = File.Exists(config);
         if (config == filledFrom) return;
         filledFrom = config;
         StartOver.IsChecked = false;
         // keep what was answered before the file was chosen, but not another robot's saved answers
         bool saved = SavedPanel.IsVisible;
+        fillingIn = true;
         if (saved || filledIn && config != "") FillIn(Converter.SavedAnswers(config));
+        fillingIn = false;
         if (config != "") filledIn = saved;
     }
 
@@ -155,7 +185,7 @@ public sealed partial class MainWindow : Window
         void Add(string flag, string value) { if (value != "") { l.Add("--" + flag); l.Add(value); } }
         bool offline = Answer(Target) == "offline", shoots = Answer(Kind) != "none";
         Add("name", Text(NameBox));
-        Add("out", PathIn(SaveBox));
+        Add("work", RobotFolder(step));
         Add("target", Answer(Target));
         Add("front", Answer(FrontAxis));
         Add("intake", Answer(Intake));
@@ -182,6 +212,55 @@ public sealed partial class MainWindow : Window
 
     // ------------------------------------------------------------------ converting
 
+    /// <summary>Reads the CAD file and shows it. Converting reuses what this has read.</summary>
+    async void StartPreview()
+    {
+        var step = PathIn(StepBox);
+        if (!File.Exists(step) || Converter.Find() is not { } program) return;
+        previewing?.Cancel();
+        var stop = previewing = new CancellationTokenSource();
+        try
+        {
+            await preview; // the one before it is stopping
+            await Task.Delay(300, stop.Token); // the last of a few quick changes
+            await (preview = ShowCadFile(program, step, stop.Token));
+        }
+        catch (OperationCanceledException) { }
+        finally { if (previewing == stop) previewing = null; stop.Dispose(); }
+    }
+
+    async Task ShowCadFile(string program, string step, CancellationToken stop)
+    {
+        bool another = cad == null || cadStep != step;
+        if (another) { cad = converted = null; View.Show(null); ViewTools.IsVisible = false; MoverPanel.Children.Clear(); Caption.Text = ""; Empty.IsVisible = true; gameFolder = report = null; ShowResults(false); }
+        Empty.Text = "Reading your CAD file\u2026";
+        if (!Converting) { Busy.IsVisible = true; Say("Reading your CAD file\u2026", ""); }
+        try
+        {
+            var flags = new List<string> { "preview", step, "--work", RobotFolder(step) };
+            if (Answer(FrontAxis) is { Length: > 0 } front) flags.AddRange(new[] { "--front", front });
+            var result = await Converter.Run(program, flags, line => Dispatcher.UIThread.Post(() => { if (!stop.IsCancellationRequested && !Converting && Busy.IsVisible && line.Trim() != "") { BannerDetail.IsVisible = true; BannerDetail.Text = line.Trim(); } }), stop);
+            if (result.Preview == null) throw new InvalidDataException(result.Error ?? $"RobotImporter stopped with code {result.ExitCode}.");
+            var robot = await Task.Run(() => Robot.LoadPreview(result.Preview), stop);
+            robot.Name = Path.GetFileName(step);
+            stop.ThrowIfCancellationRequested();
+            (cad, cadStep) = (robot, step);
+            converted = null; // it was made with other answers
+            Display(cad, sameRobot: !another);
+            if (Converting) return;
+            Busy.IsVisible = false;
+            Say("This is your CAD file.", "Check that the arrow points to the robot's front. Then answer the questions and press Convert.");
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or InvalidOperationException or JsonException or KeyNotFoundException or System.ComponentModel.Win32Exception)
+        {
+            Empty.Text = "Your robot will show up here";
+            if (Converting) return; // converting says what is wrong
+            Busy.IsVisible = false;
+            Say("This file can't be shown.", e.Message, bad: true);
+        }
+    }
+    string cadStep = "";
+
     async Task Start()
     {
         var step = PathIn(StepBox);
@@ -204,7 +283,11 @@ public sealed partial class MainWindow : Window
         Say("Converting…", "");
         try
         {
-            var config = Path.Combine(Converter.WorkFolder(step, PathIn(SaveBox)), "robot.config.json");
+            // let the preview finish: it reads the same shapes, so they don't have to be read twice
+            using (stop.Token.Register(() => previewing?.Cancel()))
+                try { await preview; } catch (OperationCanceledException) { }
+            stop.Token.ThrowIfCancellationRequested();
+            var config = Path.Combine(RobotFolder(step), "robot.config.json");
             if (StartOver.IsChecked == true && File.Exists(config))
                 File.Move(config, Path.Combine(Path.GetDirectoryName(config)!, $"robot.config.before-{DateTime.Now:yyyyMMdd-HHmmss}.json"));
 
@@ -223,8 +306,9 @@ public sealed partial class MainWindow : Window
                 Say("Your robot couldn't be converted.", result.Error ?? $"RobotImporter stopped with code {result.ExitCode}. The Log tab says how far it got.", bad: true);
                 return;
             }
-            View.Show(null);
-            await ShowRobot(result.GameFolder);
+            converted = await Task.Run(() => Robot.Load(result.GameFolder));
+            Display(converted);
+            View.Fit();
             int failed = result.Checks.Count(c => c.Verdict == "FAIL"), look = result.Checks.Count(c => c.Verdict == "WARN");
             var toCheck = look == 0 ? "" : look == 1 ? "There is 1 thing to look at under Checks." : $"There are {look} things to look at under Checks.";
             if (failed > 0) Say($"Converted, but {(failed == 1 ? "1 check" : failed + " checks")} failed.", "See Checks below. Change your answers and convert it again.", bad: true);
@@ -282,21 +366,28 @@ public sealed partial class MainWindow : Window
             Checks.ItemsSource = null;
             Log.Text = "";
             ShowResults(false);
-            await ShowRobot(folder);
+            previewing?.Cancel();
+            var robot = await Task.Run(() => Robot.Load(folder));
+            cad = null;
+            Display(converted = robot, sameRobot: false);
             gameFolder = folder;
+            Busy.IsVisible = false;
             Say($"Looking at {Path.GetFileName(folder.TrimEnd('/', '\\'))}", "");
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException) { Say("That folder can't be shown.", e.Message, bad: true); }
     }
 
-    async Task ShowRobot(string folder)
+    void Display(Robot robot, bool sameRobot = true)
     {
-        var robot = await Task.Run(() => Robot.Load(folder));
-        View.Show(robot);
+        View.Show(robot, sameRobot);
+        Stages.IsVisible = cad != null && converted != null;
+        ShowCad.IsChecked = robot == cad;
+        ShowConverted.IsChecked = robot == converted;
+        ShowWheels.IsVisible = ShowBoxes.IsVisible = ShowPieces.IsVisible = !robot.IsPreview;
         Empty.IsVisible = false;
         ViewTools.IsVisible = true;
         var size = robot.High - robot.Low;
-        Caption.Text = $"{robot.Name}\n{size.X / 10:0} × {size.Z / 10:0} × {size.Y / 10:0} cm (wide × long × high)\n{robot.Triangles:N0} triangles";
+        Caption.Text = $"{robot.Name}\n{size.X / 10:0} × {size.Z / 10:0} × {size.Y / 10:0} cm (wide × long × high)\n{(robot.IsPreview ? $"{robot.Solids:N0} parts, " : "")}{robot.Triangles:N0} triangles";
         MoverPanel.Children.Clear();
         foreach (var m in robot.Movers)
         {
@@ -319,7 +410,9 @@ public sealed partial class MainWindow : Window
         try
         {
             await Task.Delay(1500); // for the robot to load and be drawn smoothly
-            if (arguments.Open is { } path && File.Exists(path)) { await Start(); await Task.Delay(1500); }
+            await preview;
+            if (file.EndsWith(".cad.png")) await Task.Delay(1500); // only the CAD file
+            else if (arguments.Open is { } path && File.Exists(path)) { await Start(); await Task.Delay(1500); }
             using var picture = new RenderTargetBitmap(new PixelSize((int)Bounds.Width, (int)Bounds.Height));
             picture.Render(this);
             picture.Save(file);

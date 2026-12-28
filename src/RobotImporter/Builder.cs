@@ -74,22 +74,8 @@ public sealed class Builder
             if (cfg.UpAxis == "auto") cfg.UpAxis = Analyzer.AxisName(f.Up);
             if (cfg.ForwardAxis == "auto") cfg.ForwardAxis = Analyzer.AxisName(f.Forward);
         }
-        Frame.Up = Analyzer.ParseAxis(cfg.UpAxis);
-        Frame.Forward = Analyzer.ParseAxis(cfg.ForwardAxis);
-        if (Math.Abs(Frame.Up.Dot(Frame.Forward)) > 0.1) throw new InvalidDataException("upAxis and forwardAxis must be different axes");
-        Frame.Left = Frame.Up.Cross(Frame.Forward);
+        Frame = FrameOf(cfg, cad);
         var wheels = cfg.Drive.Wheels;
-        if (wheels.Count > 0)
-        {
-            var c = wheels.Select(w => Vec3.From(w.CenterMm)).Aggregate(Vec3.Zero, (a, b) => a + b) / wheels.Count;
-            double floor = wheels.Min(w => Vec3.From(w.CenterMm).Dot(Frame.Up) - w.RadiusMm);
-            Frame.Origin = c - Frame.Up * (c.Dot(Frame.Up) - floor);
-        }
-        else
-        {
-            var all = Analyzer.BoxOf(cad.Parts); var c = all.Center;
-            Frame.Origin = c - Frame.Up * (c.Dot(Frame.Up) - Math.Min(all.Min.Dot(Frame.Up), all.Max.Dot(Frame.Up)));
-        }
 
         // ---- which link each part belongs to. Disabled joints keep their child fixed to the parent.
         var alias = new Dictionary<string, string>();
@@ -326,6 +312,27 @@ public sealed class Builder
         var sb = new StringBuilder();
         foreach (var ch in s) sb.Append(char.IsLetterOrDigit(ch) || ch == '_' || ch == '-' ? ch : '_');
         return sb.Length == 0 ? "joint" : sb.ToString();
+    }
+
+    /// <summary>Where the robot stands in the CAD: on the floor between its wheels.</summary>
+    public static RobotFrame FrameOf(RobotConfig cfg, ExtractResult cad)
+    {
+        var f = new RobotFrame { Up = Analyzer.ParseAxis(cfg.UpAxis), Forward = Analyzer.ParseAxis(cfg.ForwardAxis) };
+        if (Math.Abs(f.Up.Dot(f.Forward)) > 0.1) throw new InvalidDataException("upAxis and forwardAxis must be different axes");
+        f.Left = f.Up.Cross(f.Forward);
+        var wheels = cfg.Drive.Wheels;
+        if (wheels.Count > 0)
+        {
+            var c = wheels.Select(w => Vec3.From(w.CenterMm)).Aggregate(Vec3.Zero, (a, b) => a + b) / wheels.Count;
+            double floor = wheels.Min(w => Vec3.From(w.CenterMm).Dot(f.Up) - w.RadiusMm);
+            f.Origin = c - f.Up * (c.Dot(f.Up) - floor);
+        }
+        else
+        {
+            var all = Analyzer.BoxOf(cad.Parts); var c = all.Center;
+            f.Origin = c - f.Up * (c.Dot(f.Up) - Math.Min(all.Min.Dot(f.Up), all.Max.Dot(f.Up)));
+        }
+        return f;
     }
 
     // ------------------------------------------------------------------ writing
