@@ -2,7 +2,8 @@
 #
 #   Every push to main, and every pull request: builds and tests it. The programs are on the run's page, under Artifacts.
 #   To publish a release: raise <Version> in RobotImporter.csproj, push that, and then
-#     git tag csharp-v1.9 && git push origin csharp-v1.9
+#     git tag csharp-v1.10 && git push origin csharp-v1.10
+#   Making the release and its tag on the website works too. Either way the programs are added to it when all builds are done.
 #
 # The first run takes long, because it compiles OpenCASCADE. Later runs reuse that, unless native/build.cmake changes.
 name: Build
@@ -181,7 +182,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           cat > notes.md <<'EOF'
-          Turns a robot's STEP file into a game folder for the Virtual Robot Simulator. You don't need FreeCAD, .NET or anything else.
+          Turns a robot's STEP file or URDF into a game folder for the Virtual Robot Simulator. You don't need FreeCAD, .NET or anything else.
 
           | Your computer | Download |
           |---|---|
@@ -192,9 +193,15 @@ jobs:
 
           Extract it, and keep the files together. There are two ways to use it:
 
-          - **With a window:** open `RobotImporterUI` (on a Mac, `Robot Importer`). Choose the STEP file, press Convert, and look at your robot in 3D.
+          - **With a window:** open `RobotImporterUI` (on a Mac, `Robot Importer`). Choose your robot's file, press Convert, and look at your robot in 3D. The Help button explains the rest.
           - **In a terminal:** run `.\RobotImporter.exe "C:\path\to\MyRobot.step"` (Windows) or `./RobotImporter MyRobot.step`.
 
           The programs aren't signed. If Windows says it "protected your PC", click More info > Run anyway. On a Mac, first run `xattr -dr com.apple.quarantine` on the extracted folder.
           EOF
-          gh release create "$GITHUB_REF_NAME" RobotImporter-* --verify-tag --title "C# Robot Importer ${GITHUB_REF_NAME#csharp-v}" --notes-file notes.md --generate-notes
+          ls -l RobotImporter-*
+          # a release that was made on the website is there already: it keeps its own text and gets the programs
+          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" RobotImporter-* --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" RobotImporter-* --verify-tag --title "C# Robot Importer ${GITHUB_REF_NAME#csharp-v}" --notes-file notes.md --generate-notes
+          fi
