@@ -14,6 +14,14 @@ public static class GameFolder
         public bool Ok => Problems.Count == 0;
     }
 
+    /// <summary>The file version a game folder says it has, such as "v1".</summary>
+    public static string VersionOf(string folder)
+    {
+        var file = Directory.EnumerateFiles(folder, "robotfile.urdf", SearchOption.AllDirectories).First();
+        var doc = new XmlDocument(); doc.Load(file);
+        return doc.DocumentElement!.GetAttribute("fileVersion") is { Length: > 0 } v ? "v" + v : "not noted (made before RobotImporter 1.9, or by another program)";
+    }
+
     /// <summary>Port of cleanName(): the game uses the robot name as a folder name.</summary>
     public static string CleanName(string? name)
     {

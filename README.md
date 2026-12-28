@@ -73,8 +73,8 @@ In a terminal:
 RobotImporter MyRobot.step --name "Team 1234 Bot"
 ```
 
-It asks these questions first, before it starts on the robot. The first one is **"Will you play this robot on the website
-(robotimporter.vrobotsim.online) or in the offline BioBuzz game?"** (`--target website|offline`; Enter means website). Not every robot has all of these parts, so press Enter for the
+It asks these questions first, before it starts on the robot. The first one is **"Which file version do you want?"**
+(`--file-version v1|v0`; Enter means v1, the newer one; v0 is for the website). Not every robot has all of these parts, so press Enter for the
 usual answer:
 
 | Question | Flag | Enter means |
@@ -85,16 +85,21 @@ usual answer:
 | Which way does the robot's front point in the CAD? | `--front +X` (or `-X +Y -Y +Z -Z`) | work it out from the CAD |
 | Where is the intake: front, back, left side or right side? | `--intake front\|back\|left\|right\|none` | work it out from the part names |
 | What kind of shooter: flywheel or catapult? | `--shooter-kind flywheel\|catapult\|none` | flywheel |
-| Does it shoot from a turret or in a fixed direction? (offline) | `--turret none\|360\|180\|-90..45`, `--shoot front\|back\|left\|right` | work it out from the part names |
+| Does it shoot from a turret or in a fixed direction? (v1) | `--turret none\|360\|180\|-90..45`, `--shoot front\|back\|left\|right` | work it out from the part names |
 | Where do held pieces sit? (never asked; only if they look wrong in the game) | `--held "forward,left,up;..."` in mm, first shot first, or `--held auto` | worked out from the CAD; the test report prints the places used |
-| Which way should it shoot? If it has a turret, choose the way the turret should point. (website) | `--website-shoot front\|back\|left\|right` | a fixed shooter's own side; the front for a turret |
+| Which way should it shoot? If it has a turret, choose the way the turret should point. (v0) | `--website-shoot front\|back\|left\|right` | a fixed shooter's own side; the front for a turret |
 | What drive wheels does it use: mecanum or plain wheels? | `--wheels mecanum\|plain` | work it out from the CAD |
 
-**For the website** the robot gets one shooter that always shoots the same way, and no turning turret, because the website's older game
+**File version v1** has everything. It's made for the offline BioBuzz game.
+
+**File version v0** is for the website (robotimporter.vrobotsim.online). The robot gets one shooter that always shoots the same way, and no turning turret, because the website's older game
 can't do more yet. The single/dual, flip-down bar, blocker, turret and "which parts turn" questions are skipped. Aim by turning the robot. The
 website's intake picks up pollen, but left nectar on the floor when tested on December 25, 2026, and the shot is set for pollen. What the robot really has stays in
-`robot.config.json`, so `build robot.config.json --target offline` (or `website`) switches the same robot over. Both write the same
-game folder, so the last one built is the one in it. When only flags are given and `--target` isn't, it builds for the offline game.
+`robot.config.json`, so `build robot.config.json --file-version v1` (or `v0`) switches the same robot over. Both write the same
+game folder, so the last one built is the one in it. The older flag `--target website|offline` still works.
+
+The version is noted in the robot's `robotfile.urdf` (`<robot name="..." fileVersion="1">`), in `robot.config.json` and in `report.md`, and `RobotImporter check` shows it.
+Robots made before version 1.9 don't have it. When a game or another program saves the robot again, the note may be lost.
 
 **Rule:** a robot holds 4 pieces at most: pollen (single shooter), or pollen and nectar together (dual shooter).
 

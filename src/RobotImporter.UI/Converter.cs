@@ -93,7 +93,9 @@ public static partial class Converter
                 var s = v.ValueKind switch { JsonValueKind.String => v.GetString(), JsonValueKind.True => "yes", JsonValueKind.False => "no", _ => null };
                 if (!string.IsNullOrEmpty(s)) a[flag] = s;
             }
-            Take(root, "robotName", "name"); Take(root, "target", "target"); Take(root, "forwardAxis", "front");
+            Take(root, "robotName", "name"); Take(root, "target", "target"); // from before there were file versions
+            Take(root, "forwardAxis", "front");
+            if (root.TryGetProperty("fileVersion", out var version) && version.TryGetInt32(out int number)) a["file-version"] = "v" + number;
             if (root.TryGetProperty("mechanisms", out var m))
             {
                 Take(m, "pickup", "intake"); Take(m, "shoot", "shoot"); Take(m, "shootSure", "sure"); Take(m, "shooters", "shooter"); Take(m, "shooterKind", "shooter-kind");
@@ -103,6 +105,7 @@ public static partial class Converter
                 a["wheels"] = wheels.EnumerateArray().All(w => w.TryGetProperty("mecanum", out var yes) && yes.ValueKind == JsonValueKind.True) ? "mecanum" : "plain";
         }
         catch (Exception e) when (e is JsonException or IOException or InvalidOperationException or UnauthorizedAccessException) { a.Clear(); }
+        if (a.Remove("target", out var target)) a["file-version"] = target == "website" ? "v0" : "v1";
         if (a.Remove("sure", out var sure) && sure == "no" && a.GetValueOrDefault("shoot") != "none") a.Remove("shoot"); // only a guess
         return a;
     }

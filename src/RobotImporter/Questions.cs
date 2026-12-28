@@ -16,10 +16,10 @@ public static class Questions
     const string Auto = "auto", Part = "part";
     static readonly (string, string) NotSure = (Auto, "Not sure: work it out from the CAD file");
 
-    static readonly (string value, string text)[] Target =
+    static readonly (string value, string text)[] Version =
     {
-        ("website", "Website (robotimporter.vrobotsim.online)"),
-        ("offline", "Offline BioBuzz game on my computer"),
+        ("v1", "v1: the newer one, with turrets, dual shooters, blockers and flip-down bars"),
+        ("v0", "v0: the older one, for the website (robotimporter.vrobotsim.online)"),
     };
     static readonly (string value, string text)[] WebsiteShoot =
         { NotSure, ("front", "Front"), ("back", "Back"), ("left", "Left side"), ("right", "Right side") };
@@ -48,7 +48,7 @@ public static class Questions
     /// <summary>What each flag accepts. --turret also takes a range.</summary>
     static readonly Dictionary<string, string[]> Allowed = new()
     {
-        ["target"] = Values(Target), ["website-shoot"] = Values(WebsiteShoot),
+        ["file-version"] = Values(Version), ["website-shoot"] = Values(WebsiteShoot),
         ["shooter"] = Values(Shooter), ["flipbar"] = Values(FlipBar), ["blocker"] = Values(Blocker), ["front"] = Values(Front), ["intake"] = Values(Intake),
         ["shooter-kind"] = Values(Kind), ["shoot"] = new[] { Auto, "front", "back", "left", "right", Mechanisms.Turret, "none" },
         ["turret-aim"] = new[] { "auto", "front", "game" }, ["wheels"] = Values(Wheels),
@@ -66,6 +66,9 @@ public static class Questions
     public static void CheckFlags(Dictionary<string, string> opts)
     {
         if (opts.Remove("pickup", out var pickup)) opts.TryAdd("intake", pickup);
+        // --target is what --file-version was called before
+        if (opts.Remove("target", out var target)) opts.TryAdd("file-version", target.Trim().ToLowerInvariant() switch { "website" => "v0", "offline" => "v1", _ => throw new InvalidDataException("--target must be one of: website, offline") });
+        if (opts.TryGetValue("file-version", out var version) && version.Trim() is "0" or "1") opts["file-version"] = "v" + version.Trim();
         foreach (var (flag, allowed) in Allowed)
             if (opts.TryGetValue(flag, out var given))
                 opts[flag] = allowed.FirstOrDefault(v => v.Equals(given.Trim(), StringComparison.OrdinalIgnoreCase))
@@ -145,8 +148,8 @@ public static class Questions
 
         int number = 0;
         string Q(string question) => $"{++number}. {question}";
-        opts["target"] = Pick(input, Q("Will you play this robot on the website (robotimporter.vrobotsim.online) or in the offline BioBuzz game?"), Target, Normal("target", "website"));
-        bool website = opts["target"] == "website";
+        opts["file-version"] = Pick(input, Q("Which file version do you want?"), Version, Normal("file-version", "v1"));
+        bool website = opts["file-version"] == "v0";
         if (website) Console.WriteLine("OK. I'll use settings that work on the website: one shooter that shoots one way, and no turning turret, sliding blocker or flip-down bar. That leaves fewer questions.");
 
         var guess = analyze?.Invoke(Auto);
@@ -252,7 +255,7 @@ public static class Questions
         var m = cfg.Mechanisms;
         return new()
         {
-            ["target"] = cfg.ForWebsite ? "website" : "offline", ["website-shoot"] = m.WebsiteShoot,
+            ["file-version"] = "v" + cfg.FileVersion, ["website-shoot"] = m.WebsiteShoot,
             ["shooter"] = m.Shooters, ["flipbar"] = m.FlipBar ? "yes" : "no", ["blocker"] = m.Blocker ? "yes" : "no", ["front"] = cfg.ForwardAxis, ["intake"] = m.Pickup,
             ["shooter-kind"] = m.Shoot == "none" ? "none" : m.ShooterKind, ["shoot"] = m.ShootSure ? m.Shoot : Auto, ["turret"] = Mechanisms.TurretOf(m), ["wheels"] = WheelKind(cfg),
         };
@@ -287,7 +290,7 @@ public static class Questions
         else if (Answer("front") is { } front && front != cfg.ForwardAxis)
             cfg.Notes.Add($"The front can't be {front}, because the robot stands along the CAD's {cfg.UpAxis} axis. I used {cfg.ForwardAxis} instead.");
 
-        cfg.Target = Answer("target") ?? cfg.Target;
+        if (Answer("file-version") is { } version) cfg.FileVersion = version == "v0" ? 0 : 1;
         var m = cfg.Mechanisms;
         // a new answer about a fixed shooter counts on the website too
         if (opts.TryGetValue("website-shoot", out var site)) m.WebsiteShoot = site; else if (Answer("shoot") != null) m.WebsiteShoot = Auto;
@@ -321,9 +324,9 @@ public static class Questions
     public static List<string> WebsiteNotes(RobotConfig cfg)
     {
         var l = new List<string>();
-        if (!cfg.ForWebsite) return l;
+        if (!cfg.IsV0) return l;
         var (has, gets) = (cfg.Mechanisms, cfg.ForGame());
-        l.Add("Made for the website, with settings its game can handle.");
+        l.Add("Made as a v0 file, with settings the website's game can handle.");
         if (has.Blocker) l.Add("The website's game can't slide a blocker yet, so it stays down there.");
         if (has.FlipBar) l.Add("The website's game can't swing a flip-down bar yet, so it stays folded there.");
         if (has.Shoot == "none" || has.Pickup == "none") return l;

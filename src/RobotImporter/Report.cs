@@ -18,11 +18,11 @@ public static class Report
         sb.AppendLine($"Game folder: `{folder}`");
         sb.AppendLine();
         sb.AppendLine("## Put it in the game");
-        if (cfg.Target == "offline")
+        if (!cfg.IsV0)
         {
             sb.AppendLine("1. Open the offline BioBuzz game (`Play BioBuzz.bat`).");
             sb.AppendLine("2. Choose the game folder above, connect a gamepad, and drive: left stick moves, right stick turns.");
-            sb.AppendLine("3. To play on the website instead, run `RobotImporter build robot.config.json --target website` first.");
+            sb.AppendLine("3. For the website, make a v0 file first: `RobotImporter build robot.config.json --file-version v0`.");
         }
         else
         {
@@ -33,6 +33,7 @@ public static class Report
         }
         sb.AppendLine();
         sb.AppendLine("## Robot");
+        sb.AppendLine($"- File version: v{cfg.FileVersion}{(cfg.IsV0 ? " (the older one, for the website)" : "")}.");
         sb.AppendLine($"- Axes: up = CAD {cfg.UpAxis}, forward = CAD {cfg.ForwardAxis}. The game folder uses the game's own format: STL in mm, joint origins in cm, y up, front = -z, left = -x.");
         sb.AppendLine($"- Drive: {cfg.Drive.Type}, {cfg.Drive.Wheels.Count} wheels, motor {cfg.Drive.Motor.Model}.");
         sb.AppendLine();

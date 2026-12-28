@@ -66,11 +66,15 @@ public sealed class RobotConfig
     public string UpAxis { get; set; } = "auto";
     public string ForwardAxis { get; set; } = "auto";
     public double RobotMassKg { get; set; } = 12;
-    /// <summary>Where the robot will be played: website (robotimporter.vrobotsim.online), offline (the BioBuzz game on a computer), or empty when nobody said, which builds the same as offline.</summary>
-    public string Target { get; set; } = "";
-    [JsonIgnore] public bool ForWebsite => string.Equals(Target, "website", StringComparison.OrdinalIgnoreCase);
-    /// <summary>What to build. The website's older game can't turn turrets or use a dual shooter, so there it is one shooter that shoots one way. The settings themselves keep what the robot really has, for the offline game.</summary>
-    public MechanismsConfig ForGame() => ForWebsite ? Mechanisms.ForWebsite() : Mechanisms;
+    /// <summary>1: the newer version of the game's robot files. 0: the older one, for the website's game. The game folder says which it is (fileVersion in robotfile.urdf).</summary>
+    public int FileVersion { get; set; } = NewestVersion;
+    public const int NewestVersion = 1;
+    [JsonIgnore] public bool IsV0 => FileVersion == 0;
+    /// <summary>What configs said before there were file versions: website is v0, offline is v1. It is read, but not written any more.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Target { get => null; set { if (!string.IsNullOrEmpty(value)) FileVersion = value.Equals("website", StringComparison.OrdinalIgnoreCase) ? 0 : 1; } }
+    /// <summary>What to build. File version 0 can't have turning turrets or a dual shooter, so there it is one shooter that shoots one way. The settings themselves keep what the robot really has, for version 1.</summary>
+    public MechanismsConfig ForGame() => IsV0 ? Mechanisms.ForWebsite() : Mechanisms;
     public DriveConfig Drive { get; set; } = new();
     public MechanismsConfig Mechanisms { get; set; } = new();
     public List<LinkConfig> Links { get; set; } = new();

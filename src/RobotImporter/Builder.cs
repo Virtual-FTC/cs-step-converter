@@ -381,7 +381,8 @@ public sealed class Builder
         string Esc(string s) => System.Security.SecurityElement.Escape(s) ?? "";
         var sb = new StringBuilder();
         sb.Append("<?xml version=\"1.0\" ?>\n");
-        sb.Append($"<robot name=\"{Esc(GameFolder.CleanName(cfg.RobotName))}\">\n");
+        // games skip attributes they don't know. "version" and "ImporterVersion" are taken: VRS's own importer uses them for something else
+        sb.Append($"<robot name=\"{Esc(GameFolder.CleanName(cfg.RobotName))}\" fileVersion=\"{cfg.FileVersion}\">\n");
         foreach (var l in Links.Where(l => !l.IsWheel))
             sb.Append($"\t<link name=\"{l.UrdfName}\">\n\t\t<mass value=\"{l.MassKg:0.000}\"/>\n\t</link>\n");
 
@@ -436,7 +437,7 @@ public sealed class Builder
         var wheelCentres = wheelJoints.Select(j => new Vec3(j.Pivot.X, j.Pivot.Y, wheelZ));
         Mech = Mechanisms.Make(cfg.ForGame(), shapePoints, wheelCentres,
             (name, slot) => $"\t<motor name=\"{name}\" index=\"{slot}\" brand=\"3\" ratio=\"20\"><override rpm=\"300\" torque=\"297.4\" encoder=\"560\"/><powered joints=\"\"/></motor>\n",
-            TurretTriangles > 0 ? (TurretPivot, TurretTriangles) : null, cfg.ForWebsite, (BlockerTriangles, BlockerBoxes), Lane(cfg.Mechanisms.PollenFlywheelMm), Lane(cfg.Mechanisms.NectarFlywheelMm), Bar,
+            TurretTriangles > 0 ? (TurretPivot, TurretTriangles) : null, cfg.IsV0, (BlockerTriangles, BlockerBoxes), Lane(cfg.Mechanisms.PollenFlywheelMm), Lane(cfg.Mechanisms.NectarFlywheelMm), Bar,
             Pockets.Find(cfg.ForGame(), Frame, cad, p => cfg.Drive.Wheels.Any(w => w.Groups.Any(g => Analyzer.InGroup(p, g)))), ShooterAt());
         foreach (var pr in Mech.Problems) Warnings.Add(pr);
         foreach (var mx in Mech.Motors) sb.Append(mx);

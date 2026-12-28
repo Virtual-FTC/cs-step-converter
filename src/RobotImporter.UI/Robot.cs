@@ -55,6 +55,8 @@ public sealed class Robot
     /// <summary>The CAD file as it is, before converting.</summary>
     public bool IsPreview;
     public int Solids;
+    /// <summary>What the file says, such as "v1".</summary>
+    public string FileVersion = "";
     public int Triangles => Parts.Where(p => !p.IsWheel).Sum(p => p.Points.Length / 3);
 
     public static bool IsGameFolder(string folder) => File.Exists(Path.Combine(folder, "robotfile.urdf"));
@@ -67,7 +69,7 @@ public sealed class Robot
         try { root = XDocument.Load(file).Root!; }
         catch (System.Xml.XmlException e) { throw new InvalidDataException("robotfile.urdf is damaged: " + e.Message); }
 
-        var r = new Robot { Name = (string?)root.Attribute("name") ?? "Robot", Folder = folder };
+        var r = new Robot { Name = (string?)root.Attribute("name") ?? "Robot", Folder = folder, FileVersion = root.Attribute("fileVersion") is { Value.Length: > 0 } v ? "v" + v.Value : "not noted" };
         var links = new Dictionary<string, Part>();
         foreach (var name in root.Elements("link").Select(l => (string?)l.Attribute("name")).OfType<string>())
         {

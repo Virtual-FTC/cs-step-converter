@@ -24,9 +24,9 @@ public static class Program
           --work <folder>         the robot's folder itself, to give it another name
 
         Answers (it asks these questions before it starts, unless one of them or --yes is given):
-          --target website|offline  where you'll play it. website: one shooter that shoots one way, and no turning turret,
-                                  because the website's game can't do more yet. offline: everything (the default for flags)
-          --website-shoot <side>  front, back, left or right: which way it shoots on the website
+          --file-version v1|v0    v1: the newer version, with everything (the default). v0: the older one, for the website's game:
+                                  one shooter that shoots one way, and no turning turret, blocker or flip-down bar
+          --website-shoot <side>  front, back, left or right: which way it shoots in a v0 file
           --shooter single|dual   one shooter for pollen only, or a second one for nectar (default single)
           --flipbar yes|no        a flip-down bar for knocking pollen off the flower (offline game: N key or Back/View button)
           --flipbar-parts "a;b"   the arms that swing down, by name, with ; between them
@@ -98,6 +98,7 @@ public static class Program
             {
                 var r = GameFolder.Check(target);
                 PrintCheck(r);
+                if (r.Name != "") Console.WriteLine("File version: " + GameFolder.VersionOf(target));
                 return r.Ok ? 0 : 2;
             }
             case "holdpath":
@@ -268,10 +269,11 @@ public static class Program
         foreach (var n1 in notes) Console.WriteLine(n1);
         if (notes.Count > 0) Console.WriteLine();
         foreach (var r in t.Results.Where(r => r.Verdict == Verdict.Warn && r.Name is RobotTests.WayName or RobotTests.HeldName)) Console.WriteLine($"PLEASE CHECK: {r.Detail}\n");
+        Console.WriteLine($"File version: v{cfg.FileVersion}");
         Console.WriteLine($"Game folder: {folder}");
         Console.WriteLine($"Report:      {report}");
         Console.WriteLine(fails == 0
-            ? cfg.Target == "offline"
+            ? !cfg.IsV0
                 ? "All tests passed. Open the offline BioBuzz game (Play BioBuzz.bat), choose the game folder, and drive it with a gamepad."
                 : "All tests passed. Open https://robotimporter.vrobotsim.online/configpage.html, choose the game folder, press Import, and drive it with a gamepad."
             : $"{fails} test(s) failed: see the report, fix robot.config.json, and run build again.");

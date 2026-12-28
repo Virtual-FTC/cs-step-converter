@@ -80,7 +80,7 @@ public sealed class PartPicker
     {
         var m = cfg.Mechanisms;
         if (!m.FlipBar) return false;
-        bool ask = opts.ContainsKey("asked") && !cfg.ForWebsite, changed = false;
+        bool ask = opts.ContainsKey("asked") && !cfg.IsV0, changed = false;
         List<CadPart> Of(List<string> groups) => cad.Parts.Where(p => !wheels.Contains(p) && groups.Any(g => Analyzer.InGroup(p, g))).ToList();
         string side = Mechanisms.Sides.Contains(m.Pickup) ? m.Pickup : "front";
         if (m.FlipBarGroups.Count == 0 || side != m.FlipBarSide) // settings from before bars could swing, or the intake was moved to another side
@@ -99,7 +99,7 @@ public sealed class PartPicker
         }
         if (m.FlipBarGroups.Count == 0 || m.FlipBarPivotMm == null)
         {
-            if (!cfg.ForWebsite) Console.WriteLine(parts?.Count > 0 ? "I couldn't find a hinge on those parts, so the bar stays folded in the game. Pick the arms that hold it." : "Then the flip-down bar stays folded in the game. Run this again to choose its parts.");
+            if (!cfg.IsV0) Console.WriteLine(parts?.Count > 0 ? "I couldn't find a hinge on those parts, so the bar stays folded in the game. Pick the arms that hold it." : "Then the flip-down bar stays folded in the game. Run this again to choose its parts.");
             return changed;
         }
         string Deg() => m.FlipBarDegrees.ToString("0", System.Globalization.CultureInfo.InvariantCulture);
@@ -115,7 +115,7 @@ public sealed class PartPicker
                 if (Questions.Swing(line) is { } d) { m.FlipBarDegrees = d; changed = true; break; }
                 Console.WriteLine("Please type degrees from 10 to 200, such as 135.");
             }
-        if (!cfg.ForWebsite) Console.WriteLine($"Flip-down bar: {Names(m.FlipBarGroups)}. It swings {Deg()} degrees down to the {m.FlipBarSide}.");
+        if (!cfg.IsV0) Console.WriteLine($"Flip-down bar: {Names(m.FlipBarGroups)}. It swings {Deg()} degrees down to the {m.FlipBarSide}.");
         return changed;
     }
 
@@ -124,7 +124,7 @@ public sealed class PartPicker
     {
         var m = cfg.Mechanisms;
         if (!m.Blocker) return false;
-        bool ask = opts.ContainsKey("asked") && !cfg.ForWebsite, changed = false;
+        bool ask = opts.ContainsKey("asked") && !cfg.IsV0, changed = false;
         if (m.BlockerGroups.Count == 0) // settings from before blockers could slide
         {
             (m.BlockerGroups, m.BlockerTravelMm) = new Analyzer(cad, _ => { }).FindBlocker(frame, wheels);
@@ -153,7 +153,7 @@ public sealed class PartPicker
                 if (Questions.Inches(line) is { } mm) { m.BlockerTravelMm = Math.Round(mm, 1); changed = true; break; }
                 Console.WriteLine("Please type inches from 1 to 40, such as 11.5.");
             }
-        if (m.BlockerGroups.Count > 0 && !cfg.ForWebsite) Console.WriteLine($"Blocker: {Names(m.BlockerGroups)}. It slides up {In(m.BlockerTravelMm)} inches.");
+        if (m.BlockerGroups.Count > 0 && !cfg.IsV0) Console.WriteLine($"Blocker: {Names(m.BlockerGroups)}. It slides up {In(m.BlockerTravelMm)} inches.");
         return changed;
     }
 
@@ -161,7 +161,7 @@ public sealed class PartPicker
     {
         var m = cfg.Mechanisms;
         bool ask = opts.ContainsKey("asked"), changed = false;
-        bool sideKnown = cfg.ForWebsite && Mechanisms.Sides.Contains(m.WebsiteShoot);
+        bool sideKnown = cfg.IsV0 && Mechanisms.Sides.Contains(m.WebsiteShoot);
 
         List<string>? shooter = opts.TryGetValue("shooter-parts", out var names) ? Find("shooter-parts", names) : null;
         bool unsure = opts.GetValueOrDefault("shoot", "auto") == "auto";
@@ -188,7 +188,7 @@ public sealed class PartPicker
         if (m.Shoot != Mechanisms.Turret || m.TurretAim != "auto") return changed;
         List<string>? turret = opts.TryGetValue("turret-parts", out names) ? Find("turret-parts", names) : null;
         bool chosen = turret != null;
-        if (turret == null && ask && !cfg.ForWebsite) // on the website nothing turns
+        if (turret == null && ask && !cfg.IsV0) // on the website nothing turns
         {
             turret = Pick(input, "One more question, now that I've read your CAD file. Which of these parts turn with the turret?", m.TurretGroups);
             chosen = turret.Count > 0 && !turret.SequenceEqual(m.TurretGroups);

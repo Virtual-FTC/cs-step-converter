@@ -31,7 +31,7 @@ public sealed partial class MainWindow : Window
         InitializeComponent();
 
         // the same questions and choices as Questions.cs in RobotImporter; an empty value means the flag is left out
-        Fill(Target, ("website", "On the website"), ("offline", "In the offline BioBuzz game"));
+        Fill(FileVersion, ("v1", "v1 (newest)"), ("v0", "v0 (older, for the website)"));
         Fill(FrontAxis, ("", "Not sure"), ("+X", "+X"), ("-X", "-X"), ("+Y", "+Y"), ("-Y", "-Y"), ("+Z", "+Z"), ("-Z", "-Z"));
         Fill(Intake, ("", "Not sure"), ("front", "Front"), ("back", "Back"), ("left", "Left side"), ("right", "Right side"), ("none", "It has no intake"));
         Fill(Kind, ("", "Not sure"), ("flywheel", "Flywheel"), ("catapult", "Catapult"), ("none", "It has no shooter"));
@@ -42,7 +42,7 @@ public sealed partial class MainWindow : Window
         Fill(FlipBar, YesNo);
         Fill(Blocker, YesNo);
         Fill(Wheels, ("", "Not sure"), ("mecanum", "Mecanum wheels"), ("plain", "Plain wheels"));
-        foreach (var box in new[] { Target, Kind, Aim }) box.SelectionChanged += (_, _) => ShowQuestions();
+        foreach (var box in new[] { FileVersion, Kind, Aim }) box.SelectionChanged += (_, _) => ShowQuestions();
         FrontAxis.SelectionChanged += (_, _) => { if (!fillingIn && !Converting) StartPreview(); };
         ShowQuestions();
 
@@ -108,11 +108,11 @@ public sealed partial class MainWindow : Window
 
     void ShowQuestions()
     {
-        bool offline = Answer(Target) == "offline", shoots = Answer(Kind) != "none";
-        WebsitePanel.IsVisible = !offline && shoots;
-        AimPanel.IsVisible = offline && shoots;
+        bool newest = Answer(FileVersion) != "v0", shoots = Answer(Kind) != "none";
+        WebsitePanel.IsVisible = !newest && shoots;
+        AimPanel.IsVisible = newest && shoots;
         RangePanel.IsVisible = Answer(Aim) == "part";
-        OfflinePanel.IsVisible = PartsPanel.IsVisible = offline;
+        OfflinePanel.IsVisible = PartsPanel.IsVisible = newest;
     }
 
     static string Text(TextBox box) => box.Text?.Trim() ?? "";
@@ -165,7 +165,7 @@ public sealed partial class MainWindow : Window
     {
         string? Get(string flag) => a.GetValueOrDefault(flag);
         NameBox.Text = Get("name");
-        if (Get("target") is { } target) Choose(Target, target);
+        Choose(FileVersion, Get("file-version")); // v1 when it says nothing
         Choose(FrontAxis, Get("front"));
         Choose(Intake, Get("intake"));
         Choose(Kind, Get("shoot") == "none" ? "none" : Get("shooter-kind"));
@@ -183,17 +183,17 @@ public sealed partial class MainWindow : Window
     {
         var l = new List<string> { step, "--yes" };
         void Add(string flag, string value) { if (value != "") { l.Add("--" + flag); l.Add(value); } }
-        bool offline = Answer(Target) == "offline", shoots = Answer(Kind) != "none";
+        bool newest = Answer(FileVersion) != "v0", shoots = Answer(Kind) != "none";
         Add("name", Text(NameBox));
         Add("work", RobotFolder(step));
-        Add("target", Answer(Target));
+        Add("file-version", Answer(FileVersion));
         Add("front", Answer(FrontAxis));
         Add("intake", Answer(Intake));
         Add("shooter-kind", Answer(Kind));
         Add("wheels", Answer(Wheels));
         Add("shooter-parts", Text(ShooterParts));
-        if (!offline && shoots) Add("website-shoot", Answer(WebsiteShoot));
-        if (!offline) return l;
+        if (!newest && shoots) Add("website-shoot", Answer(WebsiteShoot));
+        if (!newest) return l;
         Add("held", Text(HeldPlaces));
         if (shoots)
         {
@@ -312,10 +312,10 @@ public sealed partial class MainWindow : Window
             int failed = result.Checks.Count(c => c.Verdict == "FAIL"), look = result.Checks.Count(c => c.Verdict == "WARN");
             var toCheck = look == 0 ? "" : look == 1 ? "There is 1 thing to look at under Checks." : $"There are {look} things to look at under Checks.";
             if (failed > 0) Say($"Converted, but {(failed == 1 ? "1 check" : failed + " checks")} failed.", "See Checks below. Change your answers and convert it again.", bad: true);
-            else Say("Your robot is ready.", (Answer(Target) == "website" ? "Open the website, choose the game folder, and press Import. " : "Open the offline game and choose the game folder. ") + toCheck);
+            else Say("Your robot is ready.", (Answer(FileVersion) == "v0" ? "Open the website, choose the game folder, and press Import. " : "Open the offline game and choose the game folder. ") + toCheck);
             filledFrom = "";
             StepChosen(); // shows what it found
-            if (failed == 0 && Answer(Target) == "website") OpenWebsite.IsVisible = true;
+            if (failed == 0 && Answer(FileVersion) == "v0") OpenWebsite.IsVisible = true;
         }
         catch (OperationCanceledException) { Say("Stopped.", ""); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException or InvalidDataException or System.ComponentModel.Win32Exception)
@@ -387,7 +387,7 @@ public sealed partial class MainWindow : Window
         Empty.IsVisible = false;
         ViewTools.IsVisible = true;
         var size = robot.High - robot.Low;
-        Caption.Text = $"{robot.Name}\n{size.X / 10:0} × {size.Z / 10:0} × {size.Y / 10:0} cm (wide × long × high)\n{(robot.IsPreview ? $"{robot.Solids:N0} parts, " : "")}{robot.Triangles:N0} triangles";
+        Caption.Text = $"{robot.Name}\n{size.X / 10:0} × {size.Z / 10:0} × {size.Y / 10:0} cm (wide × long × high)\n{(robot.IsPreview ? $"{robot.Solids:N0} parts, " : "")}{robot.Triangles:N0} triangles{(robot.IsPreview ? "" : "\nFile version: " + robot.FileVersion)}";
         MoverPanel.Children.Clear();
         foreach (var m in robot.Movers)
         {

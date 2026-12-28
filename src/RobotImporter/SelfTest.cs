@@ -108,6 +108,7 @@ public static class SelfTest
             var again = Questions.Apply(kept, opts, Fresh);
             return again.Mechanisms.Blocker == blocker ? Show(again) : "the blocker answer was lost";
         }
+        int Old(string line) { var p = Path.Combine(dir, "old.config.json"); File.WriteAllText(p, "{" + line + "}"); return Json.Load<RobotConfig>(p).FileVersion; }
         string SaveAsked() { var p = Path.Combine(dir, "asked.config.json"); Json.Save(p, asked); return p; }
         string Urdf(string shooters, string shoot = "front", string turret = "none", string aim = "auto")
         {
@@ -275,13 +276,13 @@ public static class SelfTest
             ("arm joint found on the shaft", cfg.Joints.Count == 1 && cfg.Joints[0].Enabled && Math.Abs(cfg.Joints[0].Axis[0]) > 0.99),
             ("an intake roller spins, so it isn't a joint to swing, but arms and claws are", !Analyzer.IsDrivenJoint("intake_roller") && !Analyzer.IsDrivenJoint("Intake Spinner") && new[] { "arm", "intake", "Intake roller arm", "claw", "flip down roller bar" }.All(Analyzer.IsDrivenJoint)),
             ("arm sweep stops at the base plate", cfg.Joints.Count == 1 && Math.Min(Math.Abs(cfg.Joints[0].Lower ?? 180), Math.Abs(cfg.Joints[0].Upper ?? 180)) < 60),
-            ("questions: Enter gives a single shooter with a pollen intake", Answers("2") is "single - +Y front flywheel front none mecanum"),
-            ("questions: the answers are used", Answers("2", "2", "2", "2", "", "3", "2", "3", "180", "3") is "dual bar +Y back catapult turret -90..90 plain" && asked.Mechanisms.Blocker),
+            ("questions: Enter gives a single shooter with a pollen intake", Answers("1") is "single - +Y front flywheel front none mecanum"),
+            ("questions: the answers are used", Answers("1", "2", "2", "2", "", "3", "2", "3", "180", "3") is "dual bar +Y back catapult turret -90..90 plain" && asked.Mechanisms.Blocker),
             ("questions: Enter keeps saved answers", Again() is "dual bar +Y back catapult turret -90..90 plain"),
-            ("questions: turning the front moves the wheels", Answers("2", "1", "", "", "5", "2", "", "2") is "single - -Y front flywheel turret 360 mecanum" && asked.Drive.Wheels.Count == 4),
-            ("questions: a front along the up axis is ignored", Answers("2", "1", "1", "1", "6") is "single - +Y front flywheel front none mecanum"),
-            ("questions: no shooter, no intake", Answers("2", "", "", "", "", "6", "3") is "single - +Y none flywheel none none mecanum"),
-            ("questions: a wrong answer is asked again", Answers("2", "7", "x", "2") is "dual - +Y front flywheel front none mecanum"),
+            ("questions: turning the front moves the wheels", Answers("1", "1", "", "", "5", "2", "", "2") is "single - -Y front flywheel turret 360 mecanum" && asked.Drive.Wheels.Count == 4),
+            ("questions: a front along the up axis is ignored", Answers("1", "1", "1", "1", "6") is "single - +Y front flywheel front none mecanum"),
+            ("questions: no shooter, no intake", Answers("1", "", "", "", "", "6", "3") is "single - +Y none flywheel none none mecanum"),
+            ("questions: a wrong answer is asked again", Answers("1", "7", "x", "2") is "dual - +Y front flywheel front none mecanum"),
             ("flags do the same", Flags("shooter", "dual", "flipbar", "yes", "intake", "back", "shooter-kind", "catapult", "turret", "-90..45", "wheels", "plain") is "dual bar +Y back catapult turret -90..45 plain"),
             ("blocker: the flag works, and it is no unless somebody says so", Flags("blocker", "yes") is not "refused" && asked.Mechanisms.Blocker && Flags("flipbar", "yes") is not "refused" && !asked.Mechanisms.Blocker && Flags("blocker", "up") is "refused"),
             ("motors: two on one motor plate are two motors", platedCfg.Drive.Wheels.Select(w => w.MotorGroup.Split('/').Last()).SequenceEqual(new[] { "goBILDA_5203_Motor_FL", "goBILDA_5203_Motor_FR", "goBILDA_5203_Motor_BL", "goBILDA_5203_Motor_BR" })),
@@ -319,8 +320,11 @@ public static class SelfTest
             ("which parts turn: wheels aren't in the list", Number("Mecanum_Wheel_96mm_FL") is "0" && Number("Chassis") is not "0"),
             ("a dual holds 4 in any mix", Urdf("dual") is var mix && System.Text.RegularExpressions.Regex.Matches(mix, "shared=\"4\"").Count == 2 && !Urdf("single").Contains("shared")),
             ("a fixed shooter has nothing that turns", !Urdf("single").Contains("<turret") && !Urdf("single", "turret", "360", "front").Contains("<turret")),
-            ("website: fewer questions, Enter to all", Answers() is "single - +Y front flywheel front none mecanum" && asked.Target == "website"),
-            ("website: the answers are used", Answers("1", "", "3", "2", "4", "3") is "single - +Y back catapult front none plain" && asked.ForGame().Shoot == "left"),
+            ("file version: v1 unless v0 is chosen, and the robot file says which", Answers() is "single - +Y front flywheel front none mecanum" && asked.FileVersion == 1 && Fresh().FileVersion == 1 && SiteUrdf().Contains("<robot name=\"Self Test Bot\" fileVersion=\"0\">") && GameFolder.VersionOf(folder) is "v1"),
+            ("file version: older configs and flags still work", Old("\"target\": \"website\"") is 0 && Old("\"target\": \"offline\"") is 1 && Old("\"target\": \"\"") is 1 && Old("") is 1 && Old("\"fileVersion\": 0") is 0 && Flags("target", "website") != "refused" && asked.FileVersion == 0
+                && Flags("file-version", "1") != "refused" && asked.FileVersion == 1 && Flags("file-version", "v2") is "refused" && !File.ReadAllText(SaveAsked()).Contains("\"target\"")),
+            ("website: fewer questions, Enter to all", Answers("2") is "single - +Y front flywheel front none mecanum" && asked.IsV0),
+            ("website: the answers are used", Answers("2", "", "3", "2", "4", "3") is "single - +Y back catapult front none plain" && asked.ForGame().Shoot == "left"),
             ("website: Enter keeps saved answers", Again() is "single - +Y back catapult front none plain" && asked.ForGame().Shoot == "left"),
             ("website: a turret and a dual shooter become one shooter that shoots one way", Site() is { Shooters: "single", Shoot: "front", Turret: "none" } && asked.Mechanisms is { Shooters: "dual", Shoot: "turret" } && Questions.WebsiteNotes(asked).Count == 4),
             ("website: the way it shoots can be chosen, or follows the turret's range", Site("website-shoot", "right").Shoot is "right" && Site("turret", "90..270").Shoot is "back"),
