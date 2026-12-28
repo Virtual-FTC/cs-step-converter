@@ -136,6 +136,19 @@ public sealed class Robot
         foreach (var part in Parts) foreach (var p in part.Points) { Low = Vector3.Min(Low, p); High = Vector3.Max(High, p); }
     }
 
+    static Vector3 Along(string axis) => (axis[0] == '-' ? -1 : 1) * (axis[^1] switch { 'X' => Vector3.UnitX, 'Y' => Vector3.UnitY, _ => Vector3.UnitZ });
+
+    /// <summary>Turns a preview so another CAD axis is the front. The robot stays on the same spot, so nothing has to be read again.</summary>
+    public void TurnFront(string axis)
+    {
+        if (axis == FrontAxis || axis[^1] == UpAxis[^1]) return;
+        Vector3 forward = Along(FrontAxis), left = Vector3.Cross(Along(UpAxis), forward);
+        float same = Vector3.Dot(Along(axis), forward), side = Vector3.Dot(Along(axis), left); // each -1, 0 or 1
+        foreach (var part in Parts) part.Points = Array.ConvertAll(part.Points, p => new Vector3(p.X * same - p.Z * side, p.Y, p.Z * same + p.X * side));
+        FrontAxis = axis;
+        Measure();
+    }
+
     /// <summary>The preview.json that `RobotImporter preview` writes (see Preview.cs there): the CAD file, standing the way it will in the game.</summary>
     public static Robot LoadPreview(string file)
     {

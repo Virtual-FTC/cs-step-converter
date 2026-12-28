@@ -135,8 +135,20 @@ public sealed partial class MainWindow : Window
         foreach (var box in new[] { Intake, Aim, WebsiteShoot })
             if (!answered.Contains(box) && Answer(box) is "front" or "back" or "left" or "right") box.SelectedIndex = 0;
         ShowFrontHint();
-        if (!Converting) StartPreview();
+        TurnCad(); // while the file is still being read, that turns it when it's done
     }
+
+    /// <summary>Turns the CAD file in the view to the front that was chosen.</summary>
+    void TurnCad()
+    {
+        if (cad == null || cadStep != PathIn(StepBox) || Front == cad.FrontAxis) return;
+        cad.TurnFront(Front);
+        converted = null; // it was made with another front
+        Display(cad);
+        ShowCadBanner();
+    }
+
+    void ShowCadBanner() => Say("This is your CAD file.", "Check that the arrow points to the robot's front. Then answer the questions and press Convert.");
 
     /// <summary>For a CAD file that was just read, or null for none.</summary>
     void ShowFront(Robot? robot)
@@ -211,7 +223,7 @@ public sealed partial class MainWindow : Window
         if (cad != null && cadStep == PathIn(StepBox) && !Converting)
         {
             if (Front == "") ChooseFront(cad.FrontAxis);
-            else if (Front != cad.FrontAxis) StartPreview();
+            else TurnCad();
         }
         ShowFrontHint();
         if (config != "") filledIn = saved;
@@ -293,20 +305,19 @@ public sealed partial class MainWindow : Window
         if (!Converting) { Busy.IsVisible = true; Say("Reading your CAD file\u2026", ""); }
         try
         {
-            var flags = new List<string> { "preview", step, "--work", RobotFolder(step) };
-            if (Front is { Length: > 0 } front) flags.AddRange(new[] { "--front", front });
-            var result = await Converter.Run(program, flags, line => Dispatcher.UIThread.Post(() => { if (!stop.IsCancellationRequested && !Converting && Busy.IsVisible && line.Trim() != "") { BannerDetail.IsVisible = true; BannerDetail.Text = line.Trim(); } }), stop);
+            var result = await Converter.Run(program, new[] { "preview", step, "--work", RobotFolder(step) }, line => Dispatcher.UIThread.Post(() => { if (!stop.IsCancellationRequested && !Converting && Busy.IsVisible && line.Trim() != "") { BannerDetail.IsVisible = true; BannerDetail.Text = line.Trim(); } }), stop);
             if (result.Preview == null) throw new InvalidDataException(result.Error ?? $"RobotImporter stopped with code {result.ExitCode}.");
             var robot = await Task.Run(() => Robot.LoadPreview(result.Preview), stop);
             robot.Name = Path.GetFileName(step);
             stop.ThrowIfCancellationRequested();
+            if (Front != "") robot.TurnFront(Front); // chosen before or while it was read
             (cad, cadStep) = (robot, step);
             converted = null; // it was made with other answers
             ShowFront(cad);
             Display(cad, sameRobot: !another);
             if (Converting) return;
             Busy.IsVisible = false;
-            Say("This is your CAD file.", "Check that the arrow points to the robot's front. Then answer the questions and press Convert.");
+            ShowCadBanner();
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or InvalidOperationException or JsonException or KeyNotFoundException or System.ComponentModel.Win32Exception)
         {
