@@ -39,13 +39,23 @@ public static class HoldPath
         Vec3 inward = pickup switch { "back" => new(0, 0, 1), "left" => new(-1, 0, 0), "right" => new(1, 0, 0), _ => new(0, 0, -1) };
         double across = pickup is "left" or "right" ? hi.X - lo.X : hi.Z - lo.Z;
         if (!foundChannel && shooter is { } to && solid != null && InSpace(solid, lo, hi, to, end with { Y = BallRadius + 30 }, holds) is { } open) { foundSpace = true; return open; }
-        int queued = Math.Max(0, holds - 1);
+        if (!foundChannel && solid != null) // something tall elsewhere on the robot must not lift the next shot out of a low chassis
+        {
+            int i = (int)((cx - lo.X) / Cell), j = (int)((cz - lo.Z) / Cell), near = -1;
+            for (int x = Math.Max(0, i - 7); x < Math.Min(solid.GetLength(0), i + 8); x++)
+                for (int z = Math.Max(0, j - 7); z < Math.Min(solid.GetLength(2), j + 8); z++)
+                    for (int y = solid.GetLength(1) - 1; y > near; y--) if (solid[x, y, z]) near = y;
+            if (near >= 0) top = Math.Max(Math.Min(top, lo.Y + near * Cell - BallRadius), BallRadius + 10);
+        }
+        bool lifted = top >= 3 * BallRadius + 10; // with no room above the others, the next shot waits in the line too
+        int queued = lifted ? Math.Max(0, holds - 1) : holds;
         double toTurret = (new Vec3(cx, 0, cz) - end).Dot(inward), length = Math.Max(0, queued - 1) * Spacing;
         // a turret close to the intake leaves no room before it: the line then runs on underneath
         double gate = Math.Min(Math.Max(toTurret - 2 * BallRadius, length), across - 2 * inset);
         double step = queued > 1 ? Math.Min(Spacing, gate / (queued - 1)) : 0;
 
-        var path = new List<Vec3> { new(cx, top, cz) };
+        var path = new List<Vec3>();
+        if (lifted) path.Add(new(cx, top, cz));
         for (int i = 0; i < queued; i++) path.Add(OnFloor(end + inward * (gate - i * step)));
         if (gate - Math.Max(0, queued - 1) * step > 5 || queued == 0) path.Add(OnFloor(end)); // where a new piece comes in
         return path;
@@ -169,6 +179,7 @@ public static class HoldPath
             {
                 double need = r == 3 ? 2 * Spacing : Math.Max(2 * Spacing, (hi.Y - lo.Y) / 2); // room for three pieces at least
                 double px = lo.X + (ix + 0.5) * Cell, pz = lo.Z + (iz + 0.5) * Cell;
+                if (px < lo.X + BallRadius || px > hi.X - BallRadius || pz < lo.Z + BallRadius || pz > hi.Z - BallRadius) continue; // it would stick out
                 if (Math.Abs(px - midX) > Sideways || px < tMinX || px > tMaxX || pz < tMinZ || pz > tMaxZ) continue;
                 int run = 0;
                 for (int iy = lowest; iy <= highest; iy++)

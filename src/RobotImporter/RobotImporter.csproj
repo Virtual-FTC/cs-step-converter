@@ -7,7 +7,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>RobotImporter</AssemblyName>
     <RootNamespace>RobotImporter</RootNamespace>
-    <Version>1.7.0</Version>
+    <Version>1.8.0</Version>
     <InvariantGlobalization>true</InvariantGlobalization>
     <!-- dotnet publish -c Release -r win-x64 makes one RobotImporter.exe that needs no .NET install -->
     <PublishSingleFile>true</PublishSingleFile>

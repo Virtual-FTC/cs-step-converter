@@ -484,7 +484,7 @@ public sealed class Analyzer
         var intake = all.Where(p => IntakeName.IsMatch(Local(p.FullPath)) && !ShooterName.IsMatch(Local(p.FullPath))).ToList();
         var shooter = all.Where(p => ShooterName.IsMatch(Local(p.FullPath))).ToList();
         m.IntakeParts = intake.Select(p => p.FullPath).Distinct().Take(20).ToList();
-        m.ShooterParts = shooter.Select(p => p.FullPath).Distinct().Take(20).ToList();
+        m.ShooterParts = shooter.Select(p => p.FullPath).Distinct().ToList();
         var intakeSide = intake.Count > 0 ? SideOf(intake) : null;
         m.Pickup = intakeSide ?? "front";
         Findings.Add(intake.Count > 0 && intakeSide == null
@@ -602,6 +602,7 @@ public sealed class Analyzer
         if (cfg.Drive.Wheels.Select(w => w.Position).Distinct().Count() != cfg.Drive.Wheels.Count)
             Findings.Add("PROBLEM: two wheels got the same position name. Fix \"position\" in the config.");
         cfg.Drive.Type = cfg.Drive.Wheels.Count > 0 && cfg.Drive.Wheels.All(w => w.Mecanum) ? "mecanum" : "tank";
+        if (cfg.Drive.Type == "tank") foreach (var w in cfg.Drive.Wheels) w.SetKind(false); // omni wheels have rollers too, but no slant
         if (cfg.Drive.Wheels.Count > 0) Findings.Add(cfg.Drive.Type == "mecanum" ? "Drive wheels: mecanum." : "Drive wheels: they don't all look like mecanum wheels, so those that don't are plain wheels in the game and it can't drive sideways. If they are mecanum, answer mecanum or add --wheels mecanum.");
 
         // Mechanisms
