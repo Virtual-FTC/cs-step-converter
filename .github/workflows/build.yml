@@ -1,0 +1,167 @@
+# Builds RobotImporter for Windows, Linux and macOS. Each one is a single program that needs nothing else installed.
+#
+#   Every push to main, and every pull request: builds and tests it. The programs are on the run's page, under Artifacts.
+#   To publish a release: raise <Version> in RobotImporter.csproj, push that, and then
+#     git tag csharp-v1.9 && git push origin csharp-v1.9
+#
+# The first run takes long, because it compiles OpenCASCADE. Later runs reuse that, unless native/build.cmake changes.
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ["csharp-v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: win-x64, os: windows-2022, package: RobotImporter-win-x64.zip }
+          - { name: linux-musl-x64, os: ubuntu-24.04, package: RobotImporter-linux-x64.tar.gz }
+          - { name: osx-arm64, os: macos-15, package: RobotImporter-macos-arm64.tar.gz }
+          - { name: osx-x64, os: macos-15-intel, package: RobotImporter-macos-x64.tar.gz }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 300
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: The tag matches the version
+        if: github.ref_type == 'tag'
+        run: |
+          version=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' src/RobotImporter/RobotImporter.csproj)
+          tag=${GITHUB_REF_NAME#csharp-v}
+          if [ "$version" != "$tag" ] && [ "$version" != "$tag.0" ]; then
+            echo "::error::The tag is $GITHUB_REF_NAME, but <Version> in RobotImporter.csproj is $version."; exit 1
+          fi
+
+      - uses: actions/setup-dotnet@v6
+        if: runner.os != 'Linux' # the Linux build has its own, in a container
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Ninja
+        if: runner.os == 'macOS'
+        run: command -v ninja || brew install ninja
+
+      - name: Reuse OpenCASCADE
+        id: occt
+        uses: actions/cache/restore@v6
+        with:
+          path: native/build/${{ matrix.name }}/occt-*
+          key: occt-${{ matrix.name }}-${{ matrix.os }}-${{ hashFiles('native/build.cmake', 'native/musl/*') }}
+
+      - name: Build
+        if: runner.os != 'Windows'
+        run: ./build.sh
+      - name: Build
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./build.ps1
+
+      # Before the tests, so that a failing test doesn't mean compiling it all again
+      - name: Keep OpenCASCADE for next time
+        if: steps.occt.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: native/build/${{ matrix.name }}/occt-*
+          key: ${{ steps.occt.outputs.cache-primary-key }}
+
+      - name: It needs nothing else (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          # An empty folder as the whole system: no C library, no .NET, no shell
+          mkdir -p empty/tmp empty/robots
+          cp publish/linux-musl-x64/RobotImporter empty/
+          cp samples/*.step empty/robots/
+          cp samples/test_mecanum_bot.step "empty/robots/Robôt 2.step"
+          sudo chroot empty /RobotImporter selftest
+          for robot in test_mecanum_bot test_shooter_bot "Robôt 2"; do sudo chroot empty /RobotImporter "/robots/$robot.step" --yes; done
+          test "$(find empty/robots -name robotfile.urdf -size +0 | wc -l)" -eq 3
+      - name: It needs nothing else (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          otool -L publish/${{ matrix.name }}/RobotImporter
+          if otool -L publish/${{ matrix.name }}/RobotImporter | tail -n +2 | grep -vE '^\s+(/usr/lib/|/System/Library/)'; then
+            echo "::error::It needs a library that isn't part of macOS."; exit 1
+          fi
+      - name: It needs nothing else (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
+          $dumpbin = Get-ChildItem "$vs\VC\Tools\MSVC\*\bin\Hostx64\x64\dumpbin.exe" | Select-Object -Last 1
+          $needs = & $dumpbin /dependents publish\win-x64\RobotImporter.exe | Select-String '^\s+(\S+\.dll)\s*$' | ForEach-Object { $_.Matches[0].Groups[1].Value }
+          $needs
+          # Every DLL has to be one that comes with Windows; the C++ runtime (vcruntime, msvcp) isn't
+          $missing = $needs | Where-Object { $_ -match '^(vcruntime|msvcp|concrt|vcomp|TK)' -or ($_ -notmatch '^api-ms-win-' -and -not (Test-Path "$env:SystemRoot\System32\$_")) }
+          if ($missing) { throw "It needs DLLs that aren't part of Windows: $missing" }
+
+      - name: Test
+        if: runner.os != 'Linux' # tested above
+        run: |
+          program=publish/${{ matrix.name }}/RobotImporter
+          "$program" selftest
+          mkdir robots
+          cp samples/*.step robots/
+          cp samples/test_mecanum_bot.step "robots/Robôt 2.step"
+          for robot in robots/*.step; do "$program" "$robot" --yes; done
+          test "$(find robots -name robotfile.urdf -size +0 | wc -l)" -eq 3
+
+      - name: Package
+        run: |
+          mkdir RobotImporter
+          cp publish/${{ matrix.name }}/RobotImporter* LICENSE THIRD-PARTY-NOTICES.md RobotImporter/
+          rm -rf RobotImporter/*.pdb RobotImporter/*.dbg RobotImporter/*.dSYM
+          ls -l RobotImporter
+          if [ "$RUNNER_OS" = Windows ]; then 7z a -tzip -mx=9 "${{ matrix.package }}" ./RobotImporter/* > /dev/null
+          else tar czf "${{ matrix.package }}" RobotImporter; fi
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.package }}
+          path: ${{ matrix.package }}
+          if-no-files-found: error
+
+  release:
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          merge-multiple: true
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          cat > notes.md <<'EOF'
+          Turns a robot's STEP file into a game folder for the Virtual Robot Simulator. It is one program: you don't need FreeCAD, .NET or anything else.
+
+          | Your computer | Download |
+          |---|---|
+          | Windows | `RobotImporter-win-x64.zip` |
+          | Linux (any distribution) | `RobotImporter-linux-x64.tar.gz` |
+          | Mac with an Apple chip | `RobotImporter-macos-arm64.tar.gz` |
+          | Mac with an Intel chip | `RobotImporter-macos-x64.tar.gz` |
+
+          Extract it, open a terminal in that folder and run `.\RobotImporter.exe "C:\path\to\MyRobot.step"` (Windows) or `./RobotImporter MyRobot.step`.
+
+          The program isn't signed. If Windows says it "protected your PC", click More info > Run anyway. On a Mac, run `xattr -d com.apple.quarantine RobotImporter` first.
+          EOF
+          gh release create "$GITHUB_REF_NAME" RobotImporter-* --verify-tag --title "C# Robot Importer ${GITHUB_REF_NAME#csharp-v}" --notes-file notes.md --generate-notes

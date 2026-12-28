@@ -1,14 +1,14 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
 
 namespace RobotImporter;
 
-/// <summary>What the embedded FreeCAD script writes to parts.json.</summary>
+/// <summary>What the STEP reader (native/stepreader.cpp) writes to parts.json.</summary>
 public sealed class ExtractResult
 {
     public string Source { get; set; } = "";
     public string Units { get; set; } = "mm";
-    public string FreecadVersion { get; set; } = "";
     public List<CadPart> Parts { get; set; } = new();
     [JsonIgnore] public string Folder = "";
     /// <summary>Names of pollen and nectar that were drawn in the CAD file. They are not part of the robot, so they were taken out of Parts.</summary>
@@ -56,7 +56,6 @@ public sealed class RobotConfig
     public string _readme { get; set; } = "Made by RobotImporter. Edit it, then run: RobotImporter build robot.config.json. Lengths are millimetres in the CAD file's own axes; angles are degrees.";
     public string RobotName { get; set; } = "My Robot";
     public string StepFile { get; set; } = "";
-    public string FreecadPath { get; set; } = "";
     public string OutputFolder { get; set; } = "";
     public double MeshLinearDeflectionMm { get; set; } = 0.5;
     public double MeshAngularDeflection { get; set; } = 0.35;
@@ -232,8 +231,17 @@ public static class Json
         AllowTrailingCommas = true,
         DefaultIgnoreCondition = JsonIgnoreCondition.Never,
         NumberHandling = JsonNumberHandling.AllowNamedFloatingPointLiterals,
+        TypeInfoResolver = JsonTypes.Default,
     };
-    public static T Load<T>(string path) => JsonSerializer.Deserialize<T>(File.ReadAllText(path), Options)
+    public static T Load<T>(string path) => JsonSerializer.Deserialize(File.ReadAllText(path), Info<T>())
         ?? throw new InvalidDataException(path + " is empty");
-    public static void Save<T>(string path, T value) => File.WriteAllText(path, JsonSerializer.Serialize(value, Options));
+    public static void Save<T>(string path, T value) => File.WriteAllText(path, JsonSerializer.Serialize(value, Info<T>()));
+    public static T Copy<T>(T value) => JsonSerializer.Deserialize(JsonSerializer.Serialize(value, Info<T>()), Info<T>())!;
+    static JsonTypeInfo<T> Info<T>() => (JsonTypeInfo<T>)Options.GetTypeInfo(typeof(T));
 }
+
+/// <summary>The code to read and write these is made when the program is built: a native program can't make it while it runs.</summary>
+[JsonSerializable(typeof(ExtractResult))]
+[JsonSerializable(typeof(CadPart))]
+[JsonSerializable(typeof(RobotConfig))]
+public sealed partial class JsonTypes : JsonSerializerContext { }

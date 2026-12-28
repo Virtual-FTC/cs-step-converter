@@ -5,20 +5,62 @@
     <TargetFramework>net8.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <AssemblyName>RobotImporter</AssemblyName>
     <RootNamespace>RobotImporter</RootNamespace>
-    <Version>1.8.0</Version>
+    <Version>1.9.0</Version>
     <InvariantGlobalization>true</InvariantGlobalization>
-    <!-- dotnet publish -c Release -r win-x64 makes one RobotImporter.exe that needs no .NET install -->
-    <PublishSingleFile>true</PublishSingleFile>
-    <SelfContained>true</SelfContained>
-    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
     <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
   </PropertyGroup>
 
+  <!-- `dotnet publish -r <rid>` makes one native program with everything inside: no .NET, FreeCAD or C++ runtime to install.
+       Build the STEP reader for the same <rid> first (native/build.cmake). -->
+  <PropertyGroup>
+    <PublishAot>true</PublishAot>
+    <StripSymbols>true</StripSymbols>
+    <DebuggerSupport>false</DebuggerSupport>
+    <OptimizationPreference>Speed</OptimizationPreference>
+    <NativeName>$(RuntimeIdentifier)</NativeName>
+    <NativeName Condition="'$(NativeName)' == ''">$(NETCoreSdkRuntimeIdentifier)</NativeName>
+    <NativeFolder>$(MSBuildThisFileDirectory)..\..\native\out\$(NativeName)\</NativeFolder>
+    <!-- On Linux even the C library is inside, so it runs on every distribution -->
+    <StaticExecutable Condition="$(NativeName.StartsWith('linux-musl'))">true</StaticExecutable>
+    <!-- the reader needs the whole C++ library; .NET alone makes do with a small part of it -->
+    <LinkStandardCPlusPlusLibrary Condition="$(NativeName.StartsWith('linux-'))">true</LinkStandardCPlusPlusLibrary>
+  </PropertyGroup>
+
   <ItemGroup>
-    <!-- Everything the importer runs is embedded in the exe -->
-    <EmbeddedResource Include="Resources\freecad_extract.py" LogicalName="freecad_extract.py" />
+    <DirectPInvoke Include="stepreader" />
+    <NativeArchive Include="$(NativeFolder)lib\*.a;$(NativeFolder)lib\*.lib" />
+  </ItemGroup>
+
+  <ItemGroup Condition="$(NativeName.StartsWith('win-'))">
+    <NativeLibrary Include="@(NativeArchive)" />
+    <LinkerArg Include="advapi32.lib;gdi32.lib;user32.lib;shell32.lib;wsock32.lib;psapi.lib;winspool.lib;winmm.lib" />
+  </ItemGroup>
+  <ItemGroup Condition="$(NativeName.StartsWith('osx-'))">
+    <NativeLibrary Include="@(NativeArchive)" />
+    <LinkerArg Include="-lc++" />
+    <LinkerArg Include="-framework AppKit" />
+    <LinkerArg Include="-framework IOKit" />
+  </ItemGroup>
+  <ItemGroup Condition="$(NativeName.StartsWith('linux-'))">
+    <!-- the libraries use each other, so the linker has to look through them as one group -->
+    <LinkerArg Include="-Wl,--start-group" />
+    <LinkerArg Include="@(NativeArchive->'&quot;%(FullPath)&quot;')" />
+    <LinkerArg Include="-Wl,--end-group" />
+  </ItemGroup>
+
+  <Target Name="CheckNativeReader" BeforeTargets="PrepareForPublish">
+    <Error Condition="'@(NativeArchive)' == ''" Text="The STEP reader for $(NativeName) hasn't been built. Run: cmake -DNAME=$(NativeName) -P native/build.cmake" />
+  </Target>
+
+  <!-- `dotnet run` and `dotnet build` use the reader as a separate library -->
+  <ItemGroup>
+    <None Include="$(NativeFolder)shared\*stepreader.*" Exclude="$(NativeFolder)shared\*.lib" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="Never" Visible="false" />
+  </ItemGroup>
+
+  <ItemGroup>
     <EmbeddedResource Include="Resources\robotFiles.mjs" LogicalName="robotFiles.mjs" />
   </ItemGroup>
 

@@ -1,14 +1,14 @@
 # RobotImporter
 
-**Just want to use it?** Download the ready-made Windows program from the [latest release](https://github.com/jweiland1/claudeimporter/releases/latest). You also need [FreeCAD](https://www.freecad.org/downloads.php), but no build tools. It makes robots for the website or for the [offline BioBuzz game](https://github.com/VRS-RobotImporter/RobotImporter/releases/tag/biobuzz-webgl-v0.4.6).
+**Just want to use it?** Download the ready-made program for Windows, Linux or macOS from the [latest release](https://github.com/jweiland1/claudeimporter/releases/latest). It's one file, and you don't need to install anything else. It makes robots for the website or for the [offline BioBuzz game](https://github.com/VRS-RobotImporter/RobotImporter/releases/tag/biobuzz-webgl-v0.4.6).
 
-**Prefer windows and buttons to typing commands?** The [Robot Importer app](https://github.com/VRS-RobotImporter/RobotImporter/releases/tag/v0.2.0) (version 0.2.0 or newer) finds the same intake, shooter and moving parts, and doesn't need FreeCAD.
+**Prefer windows and buttons to typing commands?** The [Robot Importer app](https://github.com/VRS-RobotImporter/RobotImporter/releases/tag/v0.2.0) (version 0.2.0 or newer) finds the same intake, shooter and moving parts.
 
-A stand-alone C# (.NET 8) program that turns an FTC robot's **STEP file** into a **game folder** for the
+A stand-alone C# program that turns an FTC robot's **STEP file** into a **game folder** for the
 Virtual Robot Simulator: <https://robotimporter.vrobotsim.online/configpage.html> → *Choose the folder it made*.
 
 ```
-robot.step ──FreeCAD──▶ parts + meshes ──▶ find wheels, motors, pivots ──▶ robot.config.json
+robot.step ───────────▶ parts + meshes ──▶ find wheels, motors, pivots ──▶ robot.config.json
                                                                               │ (edit if needed)
                               report.md ◀── tests ◀── links + joints ◀────────┘
                                              │
@@ -20,8 +20,8 @@ robot.step ──FreeCAD──▶ parts + meshes ──▶ find wheels, motors, 
 
 | Step | How |
 |---|---|
-| Start from a STEP file | `StepFile.cs` reads the STEP header, units, part names and assembly tree (no FreeCAD needed for this). |
-| Use FreeCAD | `Resources/freecad_extract.py` is embedded in the program. It is run with FreeCAD's command line (`FreeCADCmd`) to turn every solid into a triangle mesh and to list its volume, bounding box, inertia axes and cylindrical faces. Results are cached, so a rebuild after editing the config is instant. |
+| Start from a STEP file | `StepFile.cs` reads the STEP header, units, part names and assembly tree. |
+| Read the shapes | `StepGeometry.cs` and `native/stepreader.cpp` use [Open CASCADE Technology](https://dev.opencascade.org), the CAD library FreeCAD is made with, to turn every solid into a triangle mesh and to list its volume, bounding box, inertia axes and cylindrical faces. It is part of the program. Results are cached, so a rebuild after editing the config is instant. |
 | Find 4 wheels (usually mecanum) | `Analyzer.cs`: round, disc-shaped assemblies at the bottom of the robot, of equal size, with axles in the same direction. Mecanum wheels are recognised by their rollers (many equal parts) or names. The roller angle is measured from the roller geometry, so a wheel mounted on the wrong side is caught. |
 | Find the motors on those wheels | Parts named like motors (goBILDA 5202/5203/5204, REV HD Hex, Core Hex, UltraPlanetary, NeveRest…), or motor-sized cans, whose shaft is on the wheel axle (direct drive) or parallel to it (belt, chain or gears). |
 | Check the pivot points / joints | A pivot is where two sub-assemblies share a shaft and its hole/bearing on **one** line. (Bolted parts share several parallel lines: a bolt pattern, so they are not treated as joints.) Sub-assemblies named like arms, lifts or slides with no shaft found are listed in the config, switched off, for you to finish. |
@@ -37,20 +37,27 @@ Then you drive it for real on the website with a gamepad (see *Put it in the gam
 
 ## Requirements
 
-* Windows, macOS or Linux.
-* **FreeCAD 0.21 or newer** (free): <https://www.freecad.org/downloads.php>. The program finds it in the usual install folders. Otherwise pass `--freecad "C:\Program Files\FreeCAD 1.0\bin\FreeCADCmd.exe"` or set `FREECAD_CMD`.
-* To build from source: the .NET 8 SDK. The published `RobotImporter.exe` needs nothing else.
+Windows 10 or newer, macOS 12 or newer, or any 64-bit (x64) Linux. Nothing else: no FreeCAD, .NET or other runtime.
 
 ## Build
 
-```
-cd src/RobotImporter
-dotnet build -c Release
-# one self-contained file:
-dotnet publish -c Release -r win-x64      # or osx-arm64, osx-x64, linux-x64
-```
+GitHub builds the programs for every push to `main` (`.github/workflows/build.yml`): open the run on the Actions page and look
+under *Artifacts*. To publish a release, raise `<Version>` in `RobotImporter.csproj`, push it, and push a tag with that version, such as
+`csharp-v1.9`.
 
-`build-all.ps1` / `build-all.sh` publish for Windows, macOS and Linux at once.
+To build it yourself, on the kind of computer it's for:
+
+| | Needs | Run |
+|---|---|---|
+| Windows | Visual Studio 2022 or newer with *Desktop development with C++*, and the .NET 8 SDK | `.\build.ps1` |
+| Linux | Docker | `./build.sh` |
+| macOS | Xcode's command line tools, CMake, Ninja and the .NET 8 SDK | `./build.sh` |
+
+The program appears in `publish/`. The first build takes long, because it compiles Open CASCADE. That is kept in `native/build/`, so later
+builds take a minute or two.
+
+After that, `dotnet run` in `src/RobotImporter` works too on Windows and macOS. On Linux, first make a reader for your own system:
+`cmake -DNAME=linux-x64 -P native/build.cmake`.
 
 ## Use
 
@@ -127,7 +134,7 @@ This makes a work folder **`MyRobot import`** next to the STEP file:
 | `Team 1234 Bot game folder/` | Give this folder to the website. |
 | `robot.config.json` | What was found. Edit it, then run `RobotImporter build "MyRobot import/robot.config.json"`. |
 | `report.md` | Every test with PASS / WARN / FAIL, the joint table, the motor test and the gamepad test. |
-| `extracted/` | FreeCAD's output (cached). Delete it to make FreeCAD read the STEP file again. |
+| `extracted/` | The parts from the STEP file (cached). Delete it to read the STEP file again. |
 
 Other commands:
 
@@ -135,8 +142,8 @@ Other commands:
 RobotImporter init    MyRobot.step                     only find things and write robot.config.json
 RobotImporter build   "MyRobot import/robot.config.json"
 RobotImporter check   "MyRobot import/Team 1234 Bot game folder"   the website's checks
-RobotImporter inspect MyRobot.step                     parts and assemblies, no FreeCAD needed
-RobotImporter selftest                                 a built-in test robot, no FreeCAD needed
+RobotImporter inspect MyRobot.step                     parts and assemblies
+RobotImporter selftest                                 a built-in test robot
 ```
 
 The exit code is 0 when every test passed and 2 when one failed, so it can be used in scripts.
@@ -233,7 +240,7 @@ The website (`robotFiles.mjs`) and the game's importer read this. It matches wha
 |---|---|
 | `Program.cs` | Command line. |
 | `StepFile.cs` | STEP (ISO 10303-21) reader: header, units, part names, assembly tree. |
-| `FreeCad.cs` + `Resources/freecad_extract.py` | Finds FreeCAD and runs the embedded script. |
+| `StepGeometry.cs` + `native/stepreader.cpp` | Reads the shapes in the STEP file with Open CASCADE. `native/build.cmake` builds both. |
 | `Analyzer.cs` | Finds the robot's axes, wheels, roller angles, motors, sub-assemblies and pivots; writes the first config. |
 | `Builder.cs` | Links, joints, meshes, masses; writes the URDF and STL files. |
 | `Mechanisms.cs` | Pick-up and shooting boxes, the shot's path, and their `<collider>` tags. |
@@ -256,4 +263,4 @@ The code in this project is under the [MIT License](LICENSE), except for these t
 * `src/RobotImporter/GameFolder.cs` (based on `robotFiles.mjs`)
 * `src/RobotImporter/Mechanisms.cs` (based on `mechanisms.py` in [VRS-RobotImporter](https://github.com/VRS-RobotImporter/RobotImporter), mostly by Joshua Chen)
 
-The license does not cover the BioBuzz game, robot models made by others, or FreeCAD, which has its own license.
+The license does not cover the BioBuzz game or robot models made by others. The ready-made programs contain Open CASCADE Technology (LGPL 2.1) and parts of .NET (MIT): see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).

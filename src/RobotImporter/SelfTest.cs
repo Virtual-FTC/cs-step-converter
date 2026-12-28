@@ -2,7 +2,7 @@ namespace RobotImporter;
 
 /// <summary>
 /// Builds a made-up FTC robot (chassis, four motors, four mecanum wheels with rollers, an arm on a shaft)
-/// as if FreeCAD had extracted it, then runs the whole pipeline and its tests. Needs no FreeCAD.
+/// as if it had been read from a STEP file, then runs the whole pipeline and its tests.
 /// </summary>
 public static class SelfTest
 {
@@ -162,7 +162,7 @@ public static class SelfTest
         Add("Flywheel A", P(R), Cyl(new(-90, 0, 250), Vec3.UnitX, 38, 46), 200000);
         Add("Flywheel B", P(R), Cyl(new(55, 0, 250), Vec3.UnitX, 38, 33), 150000);
         // the same robot with its left motors on one "motor plate assembly", a standoff named after a motor, and one wheel's rollers mirrored
-        var plated = new ExtractResult { Source = "selftest", Folder = ex, Parts = plain.Select(p => System.Text.Json.JsonSerializer.Deserialize<CadPart>(System.Text.Json.JsonSerializer.Serialize(p, Json.Options), Json.Options)!).ToList() };
+        var plated = new ExtractResult { Source = "selftest", Folder = ex, Parts = plain.Select(Json.Copy).ToList() };
         foreach (var p in plated.Parts)
         {
             if (p.Label is "MotorCan_FL" or "MotorCan_BL") p.Path = new() { R, "Left pod", "motor plate assembly v1", p.Path[^1] };

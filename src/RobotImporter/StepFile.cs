@@ -4,9 +4,9 @@ using System.Text.RegularExpressions;
 namespace RobotImporter;
 
 /// <summary>
-/// A small reader for STEP (ISO 10303-21) files. It does not build geometry (FreeCAD does that);
+/// A small reader for STEP (ISO 10303-21) files. It does not build geometry (StepGeometry does that);
 /// it checks that the file is a real STEP file and reads its header, length unit, part names and
-/// assembly tree, so the importer can name things and report problems before FreeCAD runs.
+/// assembly tree, so the importer can name things and report problems before the slow part.
 /// </summary>
 public sealed class StepFile
 {
