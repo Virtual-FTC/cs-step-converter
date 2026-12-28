@@ -33,7 +33,8 @@ public sealed partial class MainWindow : Window
         InitializeComponent();
 
         // the same questions and choices as Questions.cs in RobotImporter; an empty value means the flag is left out
-        Fill(FileVersion, ("v1", "v1 (newest)"), ("v0", "v0 (older, for the website)"));
+        Fill(FileVersion, ("v2", "v2 (newest, only .vrsbot games)"), ("v1", "v1 (older and newer games)"), ("v0", "v0 (the website)"));
+        Choose(FileVersion, "v1");
         foreach (var axis in new[] { "+X", "-X", "+Y", "-Y", "+Z", "-Z" })
         {
             var button = new RadioButton { Content = axis, GroupName = "front", Theme = (ControlTheme)Application.Current!.FindResource(typeof(ToggleButton))! };
@@ -70,6 +71,10 @@ public sealed partial class MainWindow : Window
         OpenFolder.Click += async (_, _) => { if (await ChooseFolder("Choose a game folder") is { } path) Open(path); };
         Convert.Click += async (_, _) => { if (running != null) running.Cancel(); else await Start(); };
 
+        Help.Click += (_, _) => ShowHelp();
+        FileHelp.Click += (_, _) => ShowHelp("Getting a file");
+        KeyDown += (_, e) => { if (e.Key == Key.F1) ShowHelp(); };
+
         FromFront.Click += (_, _) => View.Look(180, 8);
         FromSide.Click += (_, _) => View.Look(90, 8);
         FromBack.Click += (_, _) => View.Look(0, 8);
@@ -92,6 +97,21 @@ public sealed partial class MainWindow : Window
             if (arguments.Open is { } path) Open(path);
             if (arguments.Picture is { } file) await SavePicture(file);
         };
+    }
+
+    HelpWindow? help;
+
+    /// <summary>Beside this window, so it can be read while answering the questions.</summary>
+    void ShowHelp(string? topic = null)
+    {
+        if (help == null)
+        {
+            help = new HelpWindow();
+            help.Closed += (_, _) => help = null;
+            help.Show(this);
+        }
+        if (topic != null) help.Show(topic);
+        help.Activate();
     }
 
     static string? Dropped(DragEventArgs e) => e.DataTransfer.TryGetFiles()?.FirstOrDefault()?.TryGetLocalPath();
@@ -242,7 +262,7 @@ public sealed partial class MainWindow : Window
     {
         string? Get(string flag) => a.GetValueOrDefault(flag);
         NameBox.Text = Get("name");
-        Choose(FileVersion, Get("file-version")); // v1 when it says nothing
+        Choose(FileVersion, Get("file-version") ?? "v1");
         ChooseFront(Get("front"));
         Choose(Intake, Get("intake"));
         Choose(Kind, Get("shoot") == "none" ? "none" : Get("shooter-kind"));
@@ -389,7 +409,7 @@ public sealed partial class MainWindow : Window
             int failed = result.Checks.Count(c => c.Verdict == "FAIL"), look = result.Checks.Count(c => c.Verdict == "WARN");
             var toCheck = look == 0 ? "" : look == 1 ? "There is 1 thing to look at under Checks." : $"There are {look} things to look at under Checks.";
             if (failed > 0) Say($"Converted, but {(failed == 1 ? "1 check" : failed + " checks")} failed.", "See Checks below. Change your answers and convert it again.", bad: true);
-            else Say("Your robot is ready.", (Answer(FileVersion) == "v0" ? "Open the website, choose the game folder, and press Import. " : "Open the offline game and choose the game folder. ") + toCheck);
+            else Say("Your robot is ready.", (Answer(FileVersion) == "v0" ? "Open the website, choose the game folder, and press Import. " : Answer(FileVersion) == "v2" ? "Open it in a game that knows .vrsbot files, or choose v1 for older games. " : "Open the offline game and choose the game folder. ") + toCheck);
             filledFrom = "";
             StepChosen(); // shows what it found
             if (failed == 0 && Answer(FileVersion) == "v0") OpenWebsite.IsVisible = true;

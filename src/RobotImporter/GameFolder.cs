@@ -14,11 +14,14 @@ public static class GameFolder
         public bool Ok => Problems.Count == 0;
     }
 
-    /// <summary>The robot file in a game folder. Before version 1.9 it was robotfile.urdf, which is still what the website and older games read.</summary>
+    /// <summary>The robot file in a game folder. Before version 1.10 it was robotfile.urdf, which is still what the website and older games read.</summary>
     public const string RobotFile = "robotfile.vrsbot", OldRobotFile = "robotfile.urdf";
 
-    /// <summary>The robot files to write. v0 is for the website. A v1 robot also gets a copy under the old name, for games that don't know .vrsbot yet.</summary>
-    public static string[] FileNames(int fileVersion) => fileVersion == 0 ? new[] { OldRobotFile } : new[] { RobotFile, OldRobotFile };
+    /// <summary>The robot files to write. v0 is for the website. A v1 robot has both, for games that don't know .vrsbot yet.</summary>
+    public static string[] FileNames(int fileVersion) => fileVersion switch { 0 => new[] { OldRobotFile }, 1 => new[] { RobotFile, OldRobotFile }, _ => new[] { RobotFile } };
+
+    /// <summary>The website can't open a robot that has only the new file, so then the check isn't about the website.</summary>
+    public static string CheckName(string folder) => RobotFiles(folder) is { Count: > 0 } f && f.All(x => x.EndsWith(".vrsbot", StringComparison.OrdinalIgnoreCase)) ? "Game folder check" : "Website folder check";
 
     public static bool IsRobotFile(string path) => Path.GetFileName(path) is var n && (n.EndsWith(".vrsbot", StringComparison.OrdinalIgnoreCase) || n.Equals(OldRobotFile, StringComparison.OrdinalIgnoreCase));
 

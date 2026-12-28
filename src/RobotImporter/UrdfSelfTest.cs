@@ -40,6 +40,14 @@ public static class UrdfSelfTest
             Questions.Ask(opts, new StringReader(""), new(), analyze: Make);
             return Questions.Apply(Make("auto"), opts, Make).Mechanisms.Turret;
         }
+        bool Unpowered(RobotTests of) => of.Results.Any(r => r is { Verdict: Verdict.Warn, Name: "slide_1_joint has a motor" });
+        RobotTests Dual() // the second shooter takes a motor too
+        {
+            var c = Make("auto"); c.Mechanisms.Shooters = "dual";
+            var x = new Builder(c, cad, log.Add); x.Build();
+            var tests = new RobotTests(x, c); tests.RunAll();
+            return tests;
+        }
         string Refused(string xml)
         {
             var file = Path.Combine(dir, "bad.urdf");
@@ -63,8 +71,8 @@ public static class UrdfSelfTest
             ("urdf: Enter to every question keeps the turret's range, and another front turns it", Entered() is "150..270" && Make("-Y").Mechanisms.Turret is "-30..90"),
             ("urdf: limits get to the game in radians and cm", text.Contains($"<limit lower=\"{Num.F(Num.Rad(-20), 4)}\" upper=\"{Num.F(Num.Rad(35), 4)}\"/>") && text.Contains("<limit lower=\"0\" upper=\"15\"/>")),
             ("urdf: no failed tests, and the website folder check passes", t.Results.All(r => r.Verdict != Verdict.Fail) && GameFolder.Check(game).Ok),
-            ("urdf: a slide that gets none of the game's motors is a warning", t.Results.Any(r => r is { Verdict: Verdict.Warn, Name: "slide_1_joint has a motor" })),
-            ("vrsbot: v1 writes it and a copy for older games, and v0 only robotfile.urdf", File.ReadAllText(Path.Combine(game, GameFolder.OldRobotFile)) == text && GameFolder.FileNames(0).SequenceEqual(new[] { "robotfile.urdf" }) && GameFolder.VersionOf(game) == "v1"),
+            ("urdf: a slide gets the last of the 8 motors, and a warning when there is none left", text.Contains("<motor name=\"slide_1_joint\" index=\"7\"") && !Unpowered(t) && Unpowered(Dual())),
+            ("vrsbot: v2 writes only that, v1 both files, and v0 only robotfile.urdf", File.ReadAllText(Path.Combine(game, GameFolder.OldRobotFile)) == text && GameFolder.FileNames(2).SequenceEqual(new[] { "robotfile.vrsbot" }) && GameFolder.FileNames(0).SequenceEqual(new[] { "robotfile.urdf" }) && GameFolder.VersionOf(game) == "v1"),
             ("urdf: simple shapes, unnamed limits and extra bases are read", Parse($"<robot name=\"r\"><link name=\"a\">{Cube}</link><link name=\"b\">{Cube}</link><link name=\"c\"/><joint name=\"j\" type=\"prismatic\"><origin xyz=\"0 0 1\" rpy=\"0 0 1.5707963\"/><parent link=\"a\"/><child link=\"b\"/><limit upper=\"0.2\" effort=\"1\" velocity=\"1\"/></joint></robot>")
                 is { Links.Count: 3, Notes.Count: 1 } small && small.Joints[0] is { Lower: 0, Upper: 0.2 } && (small.Links.Single(l => l.Name == "b").At.Turn(Vec3.UnitX) - Vec3.UnitY).Length < 1e-6),
             ("urdf: a game robot, a missing mesh, a circle and a damaged file are refused with a reason", Refused(text).Contains("already been converted") && Refused("<robot name=\"r\"><link name=\"a\"><visual><geometry><mesh filename=\"package://x/meshes/no.stl\"/></geometry></visual></link></robot>").Contains("no.stl")

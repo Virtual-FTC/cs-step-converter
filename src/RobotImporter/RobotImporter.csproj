@@ -8,7 +8,7 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <AssemblyName>RobotImporter</AssemblyName>
     <RootNamespace>RobotImporter</RootNamespace>
-    <Version>1.9.0</Version>
+    <Version>1.10.0</Version>
     <InvariantGlobalization>true</InvariantGlobalization>
     <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
   </PropertyGroup>

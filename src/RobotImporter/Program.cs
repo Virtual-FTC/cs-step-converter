@@ -24,7 +24,8 @@ public static class Program
           --work <folder>         the robot's folder itself, to give it another name
 
         Answers (it asks these questions before it starts, unless one of them or --yes is given):
-          --file-version v1|v0    v1: the newer version, with everything (the default). v0: the older one, for the website's game:
+          --file-version v2|v1|v0 v2: the newest, only for games that know robotfile.vrsbot. v1: the same robot for older and newer
+                                  games (the default). v0: the oldest, for the website's game:
                                   one shooter that shoots one way, and no turning turret, blocker or flip-down bar
           --website-shoot <side>  front, back, left or right: which way it shoots in a v0 file
           --shooter single|dual   one shooter for pollen only, or a second one for nectar (default single)
@@ -107,7 +108,7 @@ public static class Program
             case "check":
             {
                 var r = GameFolder.Check(target);
-                PrintCheck(r);
+                PrintCheck(r, target);
                 if (r.Name != "") Console.WriteLine("File version: " + GameFolder.VersionOf(target));
                 return r.Ok ? 0 : 2;
             }
@@ -115,7 +116,7 @@ public static class Program
             {
                 Console.WriteLine(HoldPath.AddTo(target));
                 var r = GameFolder.Check(target);
-                PrintCheck(r);
+                PrintCheck(r, target);
                 return r.Ok ? 0 : 2;
             }
             case "preview":
@@ -283,7 +284,7 @@ public static class Program
 
         Console.WriteLine();
         foreach (var r in t.Results) Console.WriteLine($"  [{r.Verdict.ToString().ToUpperInvariant(),-4}] {r.Area}: {r.Name} — {r.Detail}");
-        PrintCheck(check);
+        PrintCheck(check, folder);
         int fails = t.Results.Count(r => r.Verdict == Verdict.Fail) + check.Problems.Count;
         Console.WriteLine();
         var notes = Questions.WebsiteNotes(cfg);
@@ -294,18 +295,20 @@ public static class Program
         Console.WriteLine($"Game folder: {folder}");
         Console.WriteLine($"Report:      {report}");
         Console.WriteLine(fails == 0
-            ? !cfg.IsV0
+            ? cfg.FileVersion == 2 ? "All tests passed. Open it in a game that knows .vrsbot files. For older games, build it again with --file-version v1."
+            : !cfg.IsV0
                 ? "All tests passed. Open the offline BioBuzz game (Play BioBuzz.bat), choose the game folder, and drive it with a gamepad."
                 : "All tests passed. Open https://robotimporter.vrobotsim.online/configpage.html, choose the game folder, press Import, and drive it with a gamepad."
             : $"{fails} test(s) failed: see the report, fix robot.config.json, and run build again.");
         return fails == 0 ? 0 : 2;
     }
 
-    static void PrintCheck(GameFolder.Result r)
+    static void PrintCheck(GameFolder.Result r, string folder)
     {
+        var name = GameFolder.CheckName(folder);
         Console.WriteLine(r.Ok
-            ? $"  [PASS] Website folder check: \"Ready: {r.Wheels} wheels, {r.Megabytes:0.0} MB\" (robot name \"{r.Name}\", {r.Parts.Count} part files)"
-            : "  [FAIL] Website folder check: " + string.Join(" ", r.Problems));
-        foreach (var w in r.Warnings) Console.WriteLine("  [WARN] Website folder check: " + w);
+            ? $"  [PASS] {name}: \"Ready: {r.Wheels} wheels, {r.Megabytes:0.0} MB\" (robot name \"{r.Name}\", {r.Parts.Count} part files)"
+            : $"  [FAIL] {name}: " + string.Join(" ", r.Problems));
+        foreach (var w in r.Warnings) Console.WriteLine($"  [WARN] {name}: " + w);
     }
 }

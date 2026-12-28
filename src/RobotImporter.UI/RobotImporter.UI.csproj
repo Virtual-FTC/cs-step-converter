@@ -8,7 +8,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>RobotImporterUI</AssemblyName>
     <RootNamespace>RobotImporter.UI</RootNamespace>
-    <Version>1.9.0</Version>
+    <Version>1.10.0</Version>
     <InvariantGlobalization>true</InvariantGlobalization>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
     <ApplicationManifest>app.manifest</ApplicationManifest>
@@ -25,6 +25,10 @@
     <DebugType>none</DebugType>
     <SuppressTrimAnalysisWarnings>true</SuppressTrimAnalysisWarnings> <!-- all about the design tools, which are not used -->
   </PropertyGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Help.txt" LogicalName="Help.txt" />
+  </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="Avalonia" Version="11.3.24" />

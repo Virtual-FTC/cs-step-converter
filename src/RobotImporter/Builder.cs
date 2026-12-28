@@ -38,6 +38,7 @@ public sealed class Builder
     public RobotFrame Frame = new();
     public List<BuiltLink> Links = new();
     public List<BuiltJoint> Joints = new();
+    const int Motors = 8;
     public const string NoMotor = "No motor slot left for";
     public List<string> Warnings = new();
     /// <summary>How many triangles at the end of the base's mesh are the turret, and the point it turns about (robot frame, mm).</summary>
@@ -449,7 +450,7 @@ public sealed class Builder
         {
             var parts = mm.Split('\u0001');
             while (taken.Contains(k)) k++;
-            if (k >= 7) { Warnings.Add($"{NoMotor} {parts[0]} (the game has 7; the intake and shooters use {Mech.Motors.Count})."); continue; }
+            if (k >= Motors) { Warnings.Add($"{NoMotor} {parts[0]} (the game has {Motors}: the wheels use 4, and the intake, shooters and turret {Mech.Motors.Count})."); continue; }
             sb.Append(Motor(parts[0], k++, $"{parts[1]} + 1"));
         }
         foreach (var s in servos) sb.Append(s);

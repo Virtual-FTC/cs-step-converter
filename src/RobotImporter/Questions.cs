@@ -18,8 +18,9 @@ public static class Questions
 
     static readonly (string value, string text)[] Version =
     {
-        ("v1", "v1: the newer one, with turrets, dual shooters, blockers and flip-down bars"),
-        ("v0", "v0: the older one, for the website (robotimporter.vrobotsim.online)"),
+        ("v2", "v2: the newest, only for games that know .vrsbot files"),
+        ("v1", "v1: for older and newer games, with turrets, dual shooters, blockers and flip-down bars like v2"),
+        ("v0", "v0: the oldest, for the website (robotimporter.vrobotsim.online)"),
     };
     static readonly (string value, string text)[] WebsiteShoot =
         { NotSure, ("front", "Front"), ("back", "Back"), ("left", "Left side"), ("right", "Right side") };
@@ -68,7 +69,7 @@ public static class Questions
         if (opts.Remove("pickup", out var pickup)) opts.TryAdd("intake", pickup);
         // --target is what --file-version was called before
         if (opts.Remove("target", out var target)) opts.TryAdd("file-version", target.Trim().ToLowerInvariant() switch { "website" => "v0", "offline" => "v1", _ => throw new InvalidDataException("--target must be one of: website, offline") });
-        if (opts.TryGetValue("file-version", out var version) && version.Trim() is "0" or "1") opts["file-version"] = "v" + version.Trim();
+        if (opts.TryGetValue("file-version", out var version) && version.Trim() is "0" or "1" or "2") opts["file-version"] = "v" + version.Trim();
         foreach (var (flag, allowed) in Allowed)
             if (opts.TryGetValue(flag, out var given))
                 opts[flag] = allowed.FirstOrDefault(v => v.Equals(given.Trim(), StringComparison.OrdinalIgnoreCase))
@@ -290,7 +291,7 @@ public static class Questions
         else if (Answer("front") is { } front && front != cfg.ForwardAxis)
             cfg.Notes.Add($"The front can't be {front}, because the robot stands along the CAD's {cfg.UpAxis} axis. I used {cfg.ForwardAxis} instead.");
 
-        if (Answer("file-version") is { } version) cfg.FileVersion = version == "v0" ? 0 : 1;
+        if (Answer("file-version") is { } version) cfg.FileVersion = version[1] - '0';
         var m = cfg.Mechanisms;
         // a new answer about a fixed shooter counts on the website too
         if (opts.TryGetValue("website-shoot", out var site)) m.WebsiteShoot = site; else if (Answer("shoot") != null) m.WebsiteShoot = Auto;

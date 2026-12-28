@@ -63,7 +63,8 @@ and it has tags of its own. That is why it no longer ends in `.urdf`, which now 
 
 | File version | Files written |
 |---|---|
-| v1 | `robotfile.vrsbot`, and the same robot as `robotfile.urdf` for games that don't read `.vrsbot` yet |
+| v2 | `robotfile.vrsbot` only |
+| v1 (default) | `robotfile.vrsbot`, and the same robot as `robotfile.urdf` for games that don't read `.vrsbot` yet |
 | v0 | `robotfile.urdf` only, because the website takes nothing else |
 
 Both names are read everywhere in these programs; `.vrsbot` is used when both are there.
@@ -83,7 +84,7 @@ The website (`robotFiles.mjs`) and the game's importer read this. It matches wha
 * Drive motors: `<motor name="frontLeft" index="0" brand="3" ratio="20"><override rpm=… torque=… encoder=…/><powered joints="unityjoint_N + 1"/></motor>`.
   The game's names are for a robot facing the other way: its frontLeft (slot 0) is the real **back-right** wheel,
   backLeft (1) the real front-right, frontRight (2) the real back-left, backRight (3) the real front-left. Its "Right"
-  wheels are powered `- 1`. Slot 4 is the intake and 5 the shooter; other joint motors take the free slots up to 6, and limited revolute joints get a `<servo>`.
+  wheels are powered `- 1`. Slot 4 is the intake and 5 the shooter; other joint motors take the free slots up to 7 (the game has 8 motors), and limited revolute joints get a `<servo>`.
 * Mechanism joint limits are radians (revolute) or cm (prismatic).
 * Picking up and shooting are `<collider name="Intake|Shooter" group="0">` boxes on `unitycomp_0`. Box positions and
   sizes are in mm and use their own frame: +Z is the robot's back (as above) but **+X is its left**. The intake box
@@ -125,7 +126,7 @@ While changing the program, `dotnet run` in `src/RobotImporter` works after one 
 | `StepFile.cs` | STEP (ISO 10303-21) reader: header, units, part names, assembly tree. |
 | `UrdfFile.cs`, `Solids.cs` | Reads a general URDF, and measures its meshes. |
 | `StepGeometry.cs` + `native/stepreader.cpp` | Reads the shapes in the STEP file with Open CASCADE. `native/build.cmake` builds both. |
-| `src/RobotImporter.UI/` | The optional window: `Converter.cs` runs RobotImporter, `Robot.cs` reads the game folder, `Renderer.cs` and `RobotView.cs` draw it. |
+| `src/RobotImporter.UI/` | The optional window: `Help.txt` is the text behind its Help button, `Converter.cs` runs RobotImporter, `Robot.cs` reads the game folder, `Renderer.cs` and `RobotView.cs` draw it. |
 | `Analyzer.cs` | Finds the robot's axes, wheels, roller angles, motors, sub-assemblies and pivots; writes the first config. |
 | `Builder.cs` | Links, joints, meshes, masses; writes the robot file and STL files. |
 | `Mechanisms.cs` | Pick-up and shooting boxes, the shot's path, and their `<collider>` tags. |

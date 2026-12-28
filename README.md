@@ -11,12 +11,21 @@ Turns an FTC robot's **STEP file** or **URDF** into a robot you can drive in the
 1. Extract the download, keep its files together, and open **`RobotImporterUI`** (on a Mac: `Robot Importer`).
 2. Choose your STEP file or URDF. Your robot appears in 3D.
 3. Check that the arrow points to the robot's front. If not, press another direction.
-4. Choose the file version: **v1** for the offline BioBuzz game, **v0** for the website.
-5. Answer what you know, and press **Convert**.
+4. Choose the file version (below), answer what you know, and press **Convert**.
+
+Stuck? Press **Help** in the program, or F1. It explains every step, question and check.
 
 The robot is saved in `MyRobot import`, next to your CAD file. If a check fails, change your answers and convert it again.
 
 > The programs aren't signed. On Windows, click *More info* > *Run anyway*. On a Mac, first run `xattr -dr com.apple.quarantine` on the extracted folder.
+
+## Which file version?
+
+| | For | Robot file |
+|---|---|---|
+| **v2** | Games that know `.vrsbot` files. The current BioBuzz game doesn't yet. | `robotfile.vrsbot` |
+| **v1** (default) | Older and newer offline games | both |
+| **v0** | The website. Turrets and other mechanisms stay still there. | `robotfile.urdf` |
 
 ## STEP or URDF?
 
@@ -53,7 +62,7 @@ GitHub builds all the programs on every push to `main`. To build them yourself:
 
 The first build is slow, because it compiles the CAD library. The programs appear in `publish/`.
 
-To publish a release, raise `<Version>` in `RobotImporter.csproj`, push it, and push a tag such as `csharp-v1.9`.
+To publish a release, raise `<Version>` in `RobotImporter.csproj`, push it, and push a tag such as `csharp-v1.10`. GitHub then builds the programs and adds them to the release for that tag, also when you made the release on the website.
 
 ## More
 

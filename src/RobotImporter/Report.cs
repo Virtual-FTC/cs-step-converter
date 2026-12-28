@@ -20,7 +20,7 @@ public static class Report
         sb.AppendLine("## Put it in the game");
         if (!cfg.IsV0)
         {
-            sb.AppendLine("1. Open the offline BioBuzz game (`Play BioBuzz.bat`).");
+            sb.AppendLine(cfg.FileVersion == 1 ? "1. Open the offline BioBuzz game (`Play BioBuzz.bat`)." : "1. Open a game that knows `.vrsbot` files. For older ones, make a v1 file first: `RobotImporter build robot.config.json --file-version v1`.");
             sb.AppendLine("2. Choose the game folder above, connect a gamepad, and drive: left stick moves, right stick turns.");
             sb.AppendLine("3. For the website, make a v0 file first: `RobotImporter build robot.config.json --file-version v0`.");
         }
@@ -33,7 +33,7 @@ public static class Report
         }
         sb.AppendLine();
         sb.AppendLine("## Robot");
-        sb.AppendLine($"- File version: v{cfg.FileVersion}{(cfg.IsV0 ? " (the older one, for the website)" : "")}.");
+        sb.AppendLine($"- File version: v{cfg.FileVersion}{(cfg.FileVersion switch { 0 => " (for the website)", 1 => " (for older and newer games)", _ => " (only for games that know .vrsbot files)" })}.");
         sb.AppendLine($"- Axes: up = CAD {cfg.UpAxis}, forward = CAD {cfg.ForwardAxis}. The game folder uses the game's own format: STL in mm, joint origins in cm, y up, front = -z, left = -x.");
         sb.AppendLine($"- Drive: {cfg.Drive.Type}, {cfg.Drive.Wheels.Count} wheels, motor {cfg.Drive.Motor.Model}.");
         sb.AppendLine();
@@ -82,8 +82,8 @@ public static class Report
         sb.AppendLine("| Result | Area | Test | Detail |");
         sb.AppendLine("|---|---|---|---|");
         foreach (var r in t.Results) sb.AppendLine($"| {r.Verdict.ToString().ToUpperInvariant()} | {r.Area} | {r.Name} | {r.Detail.Replace("|", "/")} |");
-        sb.AppendLine($"| {(check.Ok ? "PASS" : "FAIL")} | Website | Folder check (same as configpage.html) | {(check.Ok ? $"Ready: {check.Wheels} wheels, {check.Megabytes:0.0} MB" : string.Join(" ", check.Problems))} |");
-        foreach (var w in check.Warnings) sb.AppendLine($"| WARN | Website | Folder check | {w} |");
+        sb.AppendLine($"| {(check.Ok ? "PASS" : "FAIL")} | Game folder | {GameFolder.CheckName(folder)} | {(check.Ok ? $"Ready: {check.Wheels} wheels, {check.Megabytes:0.0} MB" : string.Join(" ", check.Problems))} |");
+        foreach (var w in check.Warnings) sb.AppendLine($"| WARN | Game folder | {GameFolder.CheckName(folder)} | {w} |");
         sb.AppendLine();
         var notes = cfg.Notes.Concat(Questions.WebsiteNotes(cfg)).Concat(b.Warnings).Distinct().ToList();
         if (notes.Count > 0)

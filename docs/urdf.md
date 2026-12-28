@@ -24,8 +24,8 @@ A URDF says which parts of a robot move, about which line, and how far. The impo
 | With limits | Moves between them. The report warns when parts collide on the way. |
 | No limits, named like an arm, claw, lift… | Moves until it hits another part. The report tells you which. |
 | No limits, other names (rollers, flywheels) | Stays still. To change that, set `enabled` to `true` in `robot.config.json`. |
-| Turret (upright, named `turret`, `shooter`, `launcher` or `flywheel`) | Turns and aims by itself, within its limits (file version v1) |
-| Slides, and joints that turn without an end | Need one of the game's 7 motors. The wheels use 4, the intake, shooter and turret 1 each. The report warns when none is left. Joints that turn between limits get a servo instead. |
+| Turret (upright, named `turret`, `shooter`, `launcher` or `flywheel`) | Turns and aims by itself, within its limits (file versions v1 and v2) |
+| Slides, and joints that turn without an end | Need one of the game's 8 motors. The wheels use 4, the intake, shooter and turret 1 each. The report warns when none is left. Joints that turn between limits get a servo instead. |
 | Rigid | Moves with the part it is fixed to |
 
 ## Other programs

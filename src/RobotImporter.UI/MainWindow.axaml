@@ -19,7 +19,10 @@
     <Grid RowDefinitions="*,Auto">
       <ScrollViewer>
         <StackPanel Margin="18,16,18,12">
-          <TextBlock Classes="label" Margin="0,0,0,4" Text="Your robot's STEP or URDF file" />
+          <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,4">
+            <TextBlock Text="Your robot's STEP or URDF file" VerticalAlignment="Center" />
+            <HyperlinkButton x:Name="FileHelp" Grid.Column="1" Padding="0" FontSize="12" VerticalAlignment="Center" Content="How do I get one?" />
+          </Grid>
           <Grid ColumnDefinitions="*,Auto">
             <TextBox x:Name="StepBox" Watermark="Drop it here, or press Browse" />
             <Button x:Name="BrowseStep" Grid.Column="1" Margin="6,0,0,0" Content="Browse…" />
@@ -40,18 +43,19 @@
                     ToolTip.Tip="What's the difference?">
               <Button.Flyout>
                 <Flyout Placement="RightEdgeAlignedTop">
-                  <Grid Width="430" ColumnDefinitions="110,*,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto">
+                  <Grid Width="430" ColumnDefinitions="110,*,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto">
                     <Grid.Styles>
                       <Style Selector="TextBlock"><Setter Property="TextWrapping" Value="Wrap" /><Setter Property="Margin" Value="0,3,10,3" /><Setter Property="FontSize" Value="13" /></Style>
                     </Grid.Styles>
-                    <TextBlock Grid.Column="1" FontWeight="Bold" Text="v1 (newest)" /><TextBlock Grid.Column="2" FontWeight="Bold" Text="v0 (older)" />
+                    <TextBlock Grid.Column="1" FontWeight="Bold" Text="v2 and v1" /><TextBlock Grid.Column="2" FontWeight="Bold" Text="v0" />
                     <TextBlock Grid.Row="1" Text="Made for" /><TextBlock Grid.Row="1" Grid.Column="1" Text="The offline BioBuzz game" /><TextBlock Grid.Row="1" Grid.Column="2" Text="The website's game" />
                     <TextBlock Grid.Row="2" Text="Shooters" /><TextBlock Grid.Row="2" Grid.Column="1" Text="One, or two for pollen and nectar" /><TextBlock Grid.Row="2" Grid.Column="2" Text="One, always the same way" />
                     <TextBlock Grid.Row="3" Text="Turret" /><TextBlock Grid.Row="3" Grid.Column="1" Text="Turns and aims by itself" /><TextBlock Grid.Row="3" Grid.Column="2" Text="Stays still" />
                     <TextBlock Grid.Row="4" Text="Flip-down bar" /><TextBlock Grid.Row="4" Grid.Column="1" Text="Swings down and up" /><TextBlock Grid.Row="4" Grid.Column="2" Text="Stays folded" />
                     <TextBlock Grid.Row="5" Text="Blocker" /><TextBlock Grid.Row="5" Grid.Column="1" Text="Slides up and down" /><TextBlock Grid.Row="5" Grid.Column="2" Text="Stays down" />
                     <TextBlock Grid.Row="6" Text="Held pieces" /><TextBlock Grid.Row="6" Grid.Column="1" Text="Sit in places found inside your robot" /><TextBlock Grid.Row="6" Grid.Column="2" Text="The game stacks them its own way" />
-                    <TextBlock Grid.Row="7" Grid.ColumnSpan="3" Opacity="0.7" Text="Driving, arms and the robot's shape are the same in both. You can change the version later and convert again." />
+                    <TextBlock Grid.Row="7" Text="Opens in" /><TextBlock Grid.Row="7" Grid.Column="1" Text="v1: older and newer games. v2: only games that know .vrsbot files" /><TextBlock Grid.Row="7" Grid.Column="2" Text="The website, and older games" />
+                    <TextBlock Grid.Row="8" Grid.ColumnSpan="3" Opacity="0.7" Text="Driving, arms and the robot's shape are the same in all three. You can change the version later and convert again." />
                   </Grid>
                 </Flyout>
               </Button.Flyout>
@@ -121,7 +125,10 @@
       <Border Grid.Row="1" Padding="18,12" BorderThickness="0,1,0,0" BorderBrush="#30808080">
         <StackPanel Spacing="8">
           <Button x:Name="Convert" IsEnabled="False" Classes="accent" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Padding="0,10" Content="Convert" />
-          <Button x:Name="OpenFolder" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Content="Look at a game folder…" />
+          <Grid ColumnDefinitions="*,Auto">
+            <Button x:Name="OpenFolder" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Content="Look at a game folder…" />
+            <Button x:Name="Help" Grid.Column="1" Margin="8,0,0,0" Padding="18,5" Content="Help" ToolTip.Tip="How to use this program (F1)" />
+          </Grid>
         </StackPanel>
       </Border>
     </Grid>

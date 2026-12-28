@@ -1,0 +1,169 @@
+# Start here
+
+This program turns the CAD file of your FTC robot into a robot you can drive in the Virtual Robot Simulator.
+
+1. **Choose your robot's file.** Press Browse, or drop the file on the window. It can be a STEP file or a URDF. See "Getting a file from your CAD".
+2. **Look at it in 3D.** Wheels are blue, a turret is teal, and other moving parts are orange.
+3. **Check the front.** The arrow should point to the front of your robot. If it doesn't, press another direction, such as -Y.
+4. **Choose the file version.** Keep v1 for the BioBuzz game on your computer. Choose v0 for the website.
+5. **Answer what you know.** Leave the rest on "Not sure", and the program works it out.
+6. **Press Convert.** Your robot shows up again, now as the game will see it, with a list of checks below it.
+7. **Open it in the game.** See "Putting it in the game".
+
+You can change your answers and convert again as often as you like. Your CAD file is never changed.
+
+## Where is my robot saved?
+
+In a new folder next to your CAD file, named after it: "MyRobot import". To put it somewhere else, use "Save in" at the bottom of the questions. Inside it are:
+
+- **The game folder** (its name ends in "game folder"): this is your robot. Give this whole folder to the game.
+- **report.md**: every check and measurement.
+- **robot.config.json**: your answers and everything that was found.
+- **extracted**: shapes kept to make the next time faster. You may delete it.
+
+# Getting a file from your CAD
+
+There are two kinds of file. **STEP** works from any CAD program, but it has only shapes, so this program has to work out what moves. A **URDF** also has your joints and their limits, so moving parts are right from the start.
+
+## A STEP file
+
+- **Fusion:** File > Export, and choose the type STEP.
+- **Onshape:** right-click the tab of the assembly > Export, and choose STEP.
+- **SolidWorks:** File > Save As, and choose STEP.
+- **Inventor:** File > Export > CAD Format, and choose STEP.
+
+Export the whole robot as one file, with the wheels and motors in it. Clear part names help a lot: "Mecanum wheel", "Intake roller", "Arm", "Turret", "Flywheel".
+
+## A URDF from Fusion
+
+This needs ACDC4Robot, a free add-in for Fusion made by other people.
+=> Download ACDC4Robot | https://github.com/ACDC4Robot/Fusion360/releases
+
+1. Unzip it, and copy its ACDC4Robot folder to Fusion's add-ins folder. On Windows that is %appdata%\Autodesk\Autodesk Fusion 360\API\AddIns. Then restart Fusion.
+2. Make each part that moves its own component: every drive wheel, the arm, the slide, the turret.
+3. Put everything that doesn't move in one component named **base_link**.
+4. Connect them with revolute, slider and rigid joints. The add-in can't use other kinds, or joints to the root of the design.
+5. On every arm and slide, set **both** a minimum and a maximum. With only one, the add-in leaves out both. Don't set limits on the drive wheels.
+6. **Move every joint to 0.** Otherwise the limits will be off.
+7. Press Utilities > Add-Ins > ACDC4Robot, and choose the format URDF (not URDF+).
+8. Drop the folder it makes on this window. Keep its "meshes" folder beside the .urdf file.
+
+## A URDF from another program
+
+It works when its shapes are STL files, or simple boxes, cylinders and spheres.
+
+# The questions
+
+## Name in the game
+
+The name you will see in the game. It can have up to 40 characters.
+
+## File version
+
+- **v2:** the newest. It has one robot file, robotfile.vrsbot, so only games that know that file can open it. The BioBuzz game from 2026 doesn't yet.
+- **v1:** the same robot, saved both the new and the old way, so older and newer games can open it. If you aren't sure, use this.
+- **v0:** for the website. Its game is older: your robot gets one shooter that always shoots the same way, and turrets, blockers and flip-down bars stay still.
+
+To switch, choose another version and press Convert again.
+
+## Which way does its front point?
+
+The front is the way the robot drives when you push the stick forward. The buttons are the directions of your CAD program. When you press one, the arrow in the 3D view turns with it. Two buttons are grey, because they point up and down.
+
+## Intake
+
+The side that picks up game pieces. In the game, a piece that touches the green box there is picked up.
+
+## Shooter
+
+- **Flywheel or catapult:** a catapult shoots in a higher arc.
+- **Which way does it shoot?** Choose a fixed side, or a turret. In the game a turret aims by itself.
+- **How far can the turret turn?** Type degrees such as -90..90. 0 is the front of the robot, and + is to the left. For a turret that turns all the way round, choose that in the list instead.
+- **What does it shoot?** Only pollen (single shooter), or pollen and nectar (dual shooter). A robot holds 4 pieces at most.
+
+## Flip-down bar and blocker
+
+A flip-down bar knocks pollen off the flower. Your CAD should show it folded up. A blocker slides up to stop game pieces. Your CAD should show it lowered.
+
+## Drive wheels
+
+Mecanum wheels can also drive sideways. Plain wheels can't.
+
+## If it picks the wrong parts
+
+Open this part of the questions, and type the names of the right parts as they are in your CAD, with ; between them.
+
+# The 3D view
+
+- **Turn:** drag with the left mouse button.
+- **Move:** drag with the right mouse button, or hold Shift and drag.
+- **Zoom:** turn the mouse wheel.
+- **Start again:** double-click.
+- **Front, Side, Back, Top:** look from that side.
+
+After converting you can switch between "CAD file" and "Converted". You will also see:
+
+- **Green box:** where pieces are picked up.
+- **Orange box with a line:** where pieces come out, and which way.
+- **Yellow balls:** where held pieces sit.
+- **Sliders under the robot:** drag them to move an arm, slide or turret, and see if it turns about the right place.
+
+The wheels look plain here, because the game draws its own.
+
+To see a robot that you converted before, press "Look at a game folder".
+
+# The checks
+
+- **Green tick:** it's fine.
+- **Orange !** Look at this. The robot works, but something may not be what you want.
+- **Red cross:** this has to be fixed. Change your answers or your CAD, and convert again.
+
+## Common ones
+
+- **Wheels not found:** the wheels must be in the file as solid parts, and stand on the floor together. Put "wheel" in their names.
+- **"I'm not sure which way this robot shoots":** answer "Which way does it shoot?".
+- **Held pieces show inside solid parts:** that only looks odd. To move them, open "If it picks the wrong parts" and fill in where they sit.
+- **Parts collide:** an arm or slide hits something within its limits. Try its slider in the 3D view.
+- **"No motor slot left":** the game has 8 motors. The wheels use 4. The intake, the shooter, a second shooter and a turret use 1 each, and so does every slide. Arms that turn between two limits get a servo instead.
+- **Rollers don't make an X:** the game puts its own wheels on, so there it drives well. Do check your real robot.
+
+"Report" opens the full list, with measurements. The Log tab shows what the program did.
+
+# Putting it in the game
+
+## The BioBuzz game on your computer (v1)
+
+1. Start the game with "Play BioBuzz.bat".
+2. Choose your robot's game folder. The button "Show the game folder" shows where it is.
+3. Connect a gamepad, and drive.
+
+A v2 robot opens the same way, but only in a game that knows .vrsbot files.
+
+## The website (v0)
+
+1. Open the My Robots page.
+2. Choose your robot's game folder. The page should say "Ready: 4 wheels".
+3. Press "Import into the game".
+=> Open My Robots | https://robotimporter.vrobotsim.online/configpage.html
+
+## Controls
+
+- **Drive:** the left stick moves and the right stick turns. On a keyboard: W and S drive, A and D go sideways, Q and E turn.
+- **Pick up:** hold R.
+- **Shoot:** hold V.
+- **Shoot nectar** (dual shooter): T.
+- **Turn the turret yourself:** G and T, or D-pad right and left. On a dual shooter: Y and H. It aims by itself again 2 seconds later.
+- **Flip-down bar:** N, or the Back/View button. Press again to fold it up.
+- **Blocker:** B, or the right trigger. Press again to lower it.
+
+# If something goes wrong
+
+- **The front is wrong and the robot drives backwards:** press the opposite direction (such as -Y instead of +Y) and convert again.
+- **You changed your CAD:** export it again, choose it, tick "Find all its parts again", and convert.
+- **"The RobotImporter program is missing":** keep all the files of the download together in one folder.
+- **"These shapes aren't there":** the "meshes" folder has to stay beside the .urdf file.
+- **"This robot has already been converted":** you chose a file from a game folder. Choose the file from your CAD program. To only look at it, press "Look at a game folder".
+- **The game can't find your robot:** choose the whole game folder, not one file in it. With a v2 robot, convert it again as v1.
+- **An arm turns about the wrong place:** use a URDF, where you set the joints yourself.
+- **It takes very long:** a big STEP file can take a few minutes the first time. After that it's quick.
+- **The robot is slow in the game:** leave small screws and electronics out of the export.

@@ -90,9 +90,10 @@ public sealed class RobotConfig
     public string UpAxis { get; set; } = "auto";
     public string ForwardAxis { get; set; } = "auto";
     public double RobotMassKg { get; set; } = 12;
-    /// <summary>1: the newer version of the game's robot files. 0: the older one, for the website's game. The game folder says which it is (fileVersion in its robot file).</summary>
-    public int FileVersion { get; set; } = NewestVersion;
-    public const int NewestVersion = 1;
+    /// <summary>2: the newest version of the game's robot files, robotfile.vrsbot. 1: the same robot, also under the older name for games that don't know that yet. 0: the oldest, for the website's game. The game folder says which it is (fileVersion in its robot file).</summary>
+    public int FileVersion { get; set; } = UsualVersion;
+    /// <summary>Not the newest: the games that are out can't open version 2 yet.</summary>
+    public const int UsualVersion = 1;
     [JsonIgnore] public bool IsV0 => FileVersion == 0;
     /// <summary>What configs said before there were file versions: website is v0, offline is v1. It is read, but not written any more.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
