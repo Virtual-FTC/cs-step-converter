@@ -57,6 +57,8 @@ public sealed class Robot
     public int Solids;
     /// <summary>What the file says, such as "v1".</summary>
     public string FileVersion = "";
+    /// <summary>In a preview: the CAD axes that point up and to the front, and the front that was worked out from the CAD.</summary>
+    public string UpAxis = "", FrontAxis = "", FoundFront = "";
     public int Triangles => Parts.Where(p => !p.IsWheel).Sum(p => p.Points.Length / 3);
 
     public static bool IsGameFolder(string folder) => File.Exists(Path.Combine(folder, "robotfile.urdf"));
@@ -140,6 +142,7 @@ public sealed class Robot
         using var doc = JsonDocument.Parse(File.ReadAllText(file));
         var root = doc.RootElement;
         Vector3 Get(string name) { var a = root.GetProperty(name); return new(a[0].GetSingle(), a[1].GetSingle(), a[2].GetSingle()); }
+        string Axis(string name) => root.GetProperty(name).GetString()!;
         Vector3 origin = Get("origin"), left = Get("left"), up = Get("up"), forward = Get("forward");
         Vector3 Stand(Vector3 p) { p -= origin; return new(-Vector3.Dot(p, left), Vector3.Dot(p, up), -Vector3.Dot(p, forward)); }
 
@@ -154,7 +157,7 @@ public sealed class Robot
             for (int k = 0; k < shapes[i].Length; k++) shapes[i][k] = Stand(shapes[i][k]);
         });
 
-        var r = new Robot { Folder = folder, IsPreview = true, Solids = solids.Count };
+        var r = new Robot { Folder = folder, IsPreview = true, Solids = solids.Count, UpAxis = Axis("upAxis"), FrontAxis = Axis("forwardAxis"), FoundFront = Axis("foundForwardAxis") };
         // neighbouring assemblies get a slightly different grey. Everything of one colour is drawn at once, which is much faster than thousands of parts
         var assemblies = new Dictionary<string, int>();
         var batches = new Dictionary<(Vector3, bool), List<Vector3[]>>();

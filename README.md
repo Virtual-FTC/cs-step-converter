@@ -63,7 +63,7 @@ After that, `dotnet run` in `src/RobotImporter` works too on Windows and macOS. 
 ## Use
 
 With a window: open `RobotImporterUI` (on a Mac: `Robot Importer`), and choose or drop your STEP file. The robot appears in 3D, with its wheels and moving parts in colour
-and an arrow to its front. Answer what you know and press **Convert**. The view then shows the converted robot, with the pick-up and shooting boxes and the held pieces;
+and an arrow to its front. If the arrow is wrong, press another direction under **Which way does its front point in the CAD?**; the one it worked out is already pressed. Answer what you know and press **Convert**. The view then shows the converted robot, with the pick-up and shooting boxes and the held pieces;
 sliders move its joints, turret, blocker and flip-down bar. It's saved in a folder of its own next to the STEP file, unless you change **Save in**.
 **Look at a game folder…** shows a robot that was made earlier. The window is optional: it runs the `RobotImporter` program, which has to be in the same folder.
 

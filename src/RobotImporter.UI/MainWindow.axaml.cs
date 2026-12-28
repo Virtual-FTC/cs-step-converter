@@ -2,11 +2,13 @@ using System.Text;
 using System.Text.Json;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform.Storage;
+using Avalonia.Styling;
 using Avalonia.Threading;
 
 namespace RobotImporter.UI;
@@ -32,7 +34,13 @@ public sealed partial class MainWindow : Window
 
         // the same questions and choices as Questions.cs in RobotImporter; an empty value means the flag is left out
         Fill(FileVersion, ("v1", "v1 (newest)"), ("v0", "v0 (older, for the website)"));
-        Fill(FrontAxis, ("", "Not sure"), ("+X", "+X"), ("-X", "-X"), ("+Y", "+Y"), ("-Y", "-Y"), ("+Z", "+Z"), ("-Z", "-Z"));
+        foreach (var axis in new[] { "+X", "-X", "+Y", "-Y", "+Z", "-Z" })
+        {
+            var button = new RadioButton { Content = axis, GroupName = "front", Theme = (ControlTheme)Application.Current!.FindResource(typeof(ToggleButton))! };
+            button.Classes.Add("choice");
+            button.IsCheckedChanged += (_, _) => { if (button.IsChecked == true && !fillingIn) FrontPicked(); };
+            FrontAxis.Children.Add(button);
+        }
         Fill(Intake, ("", "Not sure"), ("front", "Front"), ("back", "Back"), ("left", "Left side"), ("right", "Right side"), ("none", "It has no intake"));
         Fill(Kind, ("", "Not sure"), ("flywheel", "Flywheel"), ("catapult", "Catapult"), ("none", "It has no shooter"));
         Fill(WebsiteShoot, ("auto", "Not sure"), ("front", "To the front"), ("back", "To the back"), ("left", "To the left"), ("right", "To the right"));
@@ -43,7 +51,7 @@ public sealed partial class MainWindow : Window
         Fill(Blocker, YesNo);
         Fill(Wheels, ("", "Not sure"), ("mecanum", "Mecanum wheels"), ("plain", "Plain wheels"));
         foreach (var box in new[] { FileVersion, Kind, Aim }) box.SelectionChanged += (_, _) => ShowQuestions();
-        FrontAxis.SelectionChanged += (_, _) => { if (!fillingIn && !Converting) StartPreview(); };
+        foreach (var box in new[] { Intake, Aim, WebsiteShoot }) box.SelectionChanged += (_, _) => { if (!fillingIn) if (box.SelectedIndex > 0) answered.Add(box); else answered.Remove(box); };
         ShowQuestions();
 
         StepBox.TextChanged += (_, _) => StepChosen();
@@ -106,6 +114,47 @@ public sealed partial class MainWindow : Window
         box.SelectedIndex = Math.Max(0, i);
     }
 
+    // ---- the front: one button for each CAD axis. The one worked out from the CAD is pressed when the file has been read
+
+    /// <summary>The axis whose button is pressed, or nothing before a CAD file has been read.</summary>
+    string Front => FrontAxis.Children.OfType<RadioButton>().FirstOrDefault(b => b.IsChecked == true)?.Content as string ?? "";
+
+    void ChooseFront(string? axis)
+    {
+        bool before = fillingIn;
+        fillingIn = true;
+        foreach (var b in FrontAxis.Children.OfType<RadioButton>()) b.IsChecked = (string?)b.Content == axis;
+        fillingIn = before;
+    }
+
+    readonly HashSet<ComboBox> answered = new(); // the sides somebody chose, not filled in from last time
+
+    void FrontPicked()
+    {
+        // the sides filled in from last time were for the other front, so they're worked out again
+        foreach (var box in new[] { Intake, Aim, WebsiteShoot })
+            if (!answered.Contains(box) && Answer(box) is "front" or "back" or "left" or "right") box.SelectedIndex = 0;
+        ShowFrontHint();
+        if (!Converting) StartPreview();
+    }
+
+    /// <summary>For a CAD file that was just read, or null for none.</summary>
+    void ShowFront(Robot? robot)
+    {
+        // the front can't be up or down
+        foreach (var b in FrontAxis.Children.OfType<RadioButton>()) b.IsEnabled = robot == null || ((string)b.Content!)[^1] != robot.UpAxis[^1];
+        if (robot != null) ChooseFront(robot.FrontAxis);
+        ShowFrontHint(robot);
+    }
+
+    void ShowFrontHint(Robot? robot = null)
+    {
+        robot ??= cad;
+        FrontHint.Text = robot == null ? Front == "" ? "Worked out when the CAD file is read." : "You chose this."
+            : Front == robot.FoundFront ? "Worked out from your CAD file. See the arrow."
+            : $"You chose this. Your CAD file looks like {robot.FoundFront}.";
+    }
+
     void ShowQuestions()
     {
         bool newest = Answer(FileVersion) != "v0", shoots = Answer(Kind) != "none";
@@ -129,6 +178,7 @@ public sealed partial class MainWindow : Window
         bool newRobot = File.Exists(step) && step != chosen;
         if (newRobot)
         {
+            if (chosen != "") { ChooseFront(null); answered.Clear(); } // those were the last robot's
             chosen = step;
             // its own folder next to it, or where the last robot's folder was put
             var elsewhere = PathIn(SaveBox) is var now && now != "" && now != suggested ? File.Exists(now) ? null : now.EndsWith(" import") ? Path.GetDirectoryName(now) : now : null;
@@ -158,6 +208,12 @@ public sealed partial class MainWindow : Window
         fillingIn = true;
         if (saved || filledIn && config != "") FillIn(Converter.SavedAnswers(config));
         fillingIn = false;
+        if (cad != null && cadStep == PathIn(StepBox) && !Converting)
+        {
+            if (Front == "") ChooseFront(cad.FrontAxis);
+            else if (Front != cad.FrontAxis) StartPreview();
+        }
+        ShowFrontHint();
         if (config != "") filledIn = saved;
     }
 
@@ -166,7 +222,7 @@ public sealed partial class MainWindow : Window
         string? Get(string flag) => a.GetValueOrDefault(flag);
         NameBox.Text = Get("name");
         Choose(FileVersion, Get("file-version")); // v1 when it says nothing
-        Choose(FrontAxis, Get("front"));
+        ChooseFront(Get("front"));
         Choose(Intake, Get("intake"));
         Choose(Kind, Get("shoot") == "none" ? "none" : Get("shooter-kind"));
         Choose(WebsiteShoot, Get("website-shoot"));
@@ -187,7 +243,7 @@ public sealed partial class MainWindow : Window
         Add("name", Text(NameBox));
         Add("work", RobotFolder(step));
         Add("file-version", Answer(FileVersion));
-        Add("front", Answer(FrontAxis));
+        Add("front", Front);
         Add("intake", Answer(Intake));
         Add("shooter-kind", Answer(Kind));
         Add("wheels", Answer(Wheels));
@@ -232,13 +288,13 @@ public sealed partial class MainWindow : Window
     async Task ShowCadFile(string program, string step, CancellationToken stop)
     {
         bool another = cad == null || cadStep != step;
-        if (another) { cad = converted = null; View.Show(null); ViewTools.IsVisible = false; MoverPanel.Children.Clear(); Caption.Text = ""; Empty.IsVisible = true; gameFolder = report = null; ShowResults(false); }
+        if (another) { cad = converted = null; View.Show(null); ViewTools.IsVisible = false; MoverPanel.Children.Clear(); Caption.Text = ""; Empty.IsVisible = true; gameFolder = report = null; ShowResults(false); ShowFront(null); }
         Empty.Text = "Reading your CAD file\u2026";
         if (!Converting) { Busy.IsVisible = true; Say("Reading your CAD file\u2026", ""); }
         try
         {
             var flags = new List<string> { "preview", step, "--work", RobotFolder(step) };
-            if (Answer(FrontAxis) is { Length: > 0 } front) flags.AddRange(new[] { "--front", front });
+            if (Front is { Length: > 0 } front) flags.AddRange(new[] { "--front", front });
             var result = await Converter.Run(program, flags, line => Dispatcher.UIThread.Post(() => { if (!stop.IsCancellationRequested && !Converting && Busy.IsVisible && line.Trim() != "") { BannerDetail.IsVisible = true; BannerDetail.Text = line.Trim(); } }), stop);
             if (result.Preview == null) throw new InvalidDataException(result.Error ?? $"RobotImporter stopped with code {result.ExitCode}.");
             var robot = await Task.Run(() => Robot.LoadPreview(result.Preview), stop);
@@ -246,6 +302,7 @@ public sealed partial class MainWindow : Window
             stop.ThrowIfCancellationRequested();
             (cad, cadStep) = (robot, step);
             converted = null; // it was made with other answers
+            ShowFront(cad);
             Display(cad, sameRobot: !another);
             if (Converting) return;
             Busy.IsVisible = false;
@@ -278,7 +335,7 @@ public sealed partial class MainWindow : Window
         using var stop = running = new CancellationTokenSource();
         Convert.Content = "Stop";
         ShowResults(true);
-        OpenFolder.IsEnabled = false;
+        OpenFolder.IsEnabled = FrontAxis.IsEnabled = false;
         Busy.IsVisible = true;
         Say("Converting…", "");
         try
@@ -326,7 +383,7 @@ public sealed partial class MainWindow : Window
         {
             running = null;
             Convert.Content = "Convert";
-            OpenFolder.IsEnabled = true;
+            OpenFolder.IsEnabled = FrontAxis.IsEnabled = true;
             Busy.IsVisible = false;
         }
     }

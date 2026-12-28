@@ -5,6 +5,8 @@ public sealed class PreviewFile
 {
     public string UpAxis { get; set; } = "";
     public string ForwardAxis { get; set; } = "";
+    /// <summary>The front worked out from the CAD, whatever was answered.</summary>
+    public string FoundForwardAxis { get; set; } = "";
     /// <summary>The robot's own axes in the CAD: the floor between the wheels, and the directions to the front, the left and up.</summary>
     public double[] Origin { get; set; } = new double[3];
     public double[] Forward { get; set; } = new double[3];
@@ -32,6 +34,7 @@ public static class Preview
     {
         var none = new Action<string>(_ => { });
         var cfg = new Analyzer(cad, none).MakeConfig(step, "robot", work);
+        var found = cfg.ForwardAxis;
         var opts = new Dictionary<string, string> { ["front"] = front };
         if (Questions.NewFront(cfg, opts)) cfg = new Analyzer(cad, none).MakeConfig(step, "robot", work, front);
         var frame = Builder.FrameOf(cfg, cad);
@@ -49,7 +52,7 @@ public static class Preview
         }
         var file = new PreviewFile
         {
-            UpAxis = cfg.UpAxis, ForwardAxis = cfg.ForwardAxis, Wheels = cfg.Drive.Wheels.Count,
+            UpAxis = cfg.UpAxis, ForwardAxis = cfg.ForwardAxis, FoundForwardAxis = found, Wheels = cfg.Drive.Wheels.Count,
             Origin = frame.Origin.ToArray(), Forward = frame.Forward.ToArray(), Left = frame.Left.ToArray(), Up = frame.Up.ToArray(),
             Parts = cad.Parts.Select(p => new PreviewPart { Stl = p.Stl, Path = p.FullPath, Triangles = p.Triangles, Size = Math.Round(p.Box.Size.Length, 1), Kind = Kind(p) }).ToList(),
         };

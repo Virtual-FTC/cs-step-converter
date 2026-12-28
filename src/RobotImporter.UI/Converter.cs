@@ -8,7 +8,7 @@ namespace RobotImporter.UI;
 /// <summary>One line of the test results, such as "[PASS] Wheels: Four drive wheels — found 4".</summary>
 public sealed record Check(string Verdict, string Title, string Detail)
 {
-    public string Mark => Verdict switch { "PASS" => "✓", "WARN" => "!", _ => "✕" };
+    public string Mark => Verdict switch { "PASS" => "✓", "WARN" => "!", _ => "×" };
     public string Colour => Verdict switch { "PASS" => "#3FA66B", "WARN" => "#D9982B", _ => "#D9534F" };
 }
 
