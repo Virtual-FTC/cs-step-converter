@@ -2,6 +2,8 @@
 
 **Just want to use it?** Download the ready-made Windows program from the [latest release](https://github.com/jweiland1/claudeimporter/releases/latest). You also need [FreeCAD](https://www.freecad.org/downloads.php), but no build tools. It makes robots for the website or for the [offline BioBuzz game](https://github.com/VRS-RobotImporter/RobotImporter/releases/tag/biobuzz-webgl-v0.4.6).
 
+**Prefer windows and buttons to typing commands?** The [Robot Importer app](https://github.com/VRS-RobotImporter/RobotImporter/releases/tag/v0.2.0) (version 0.2.0 or newer) finds the same intake, shooter and moving parts, and doesn't need FreeCAD.
+
 A stand-alone C# (.NET 8) program that turns an FTC robot's **STEP file** into a **game folder** for the
 Virtual Robot Simulator: <https://robotimporter.vrobotsim.online/configpage.html> → *Choose the folder it made*.
 
