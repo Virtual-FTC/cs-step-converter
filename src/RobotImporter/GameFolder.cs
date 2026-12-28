@@ -14,7 +14,7 @@ public static class GameFolder
         public bool Ok => Problems.Count == 0;
     }
 
-    /// <summary>The robot file in a game folder. Before version 1.10 it was robotfile.urdf, which is still what the website and older games read.</summary>
+    /// <summary>The robot file in a game folder. Before version 1.9a it was robotfile.urdf, which is still what the website and older games read.</summary>
     public const string RobotFile = "robotfile.vrsbot", OldRobotFile = "robotfile.urdf";
 
     /// <summary>The robot files to write. v0 is for the website. A v1 robot has both, for games that don't know .vrsbot yet.</summary>

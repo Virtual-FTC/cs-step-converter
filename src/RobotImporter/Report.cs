@@ -4,6 +4,8 @@ namespace RobotImporter;
 
 public static class Report
 {
+    static string? Version => System.Reflection.CustomAttributeExtensions.GetCustomAttribute<System.Reflection.AssemblyInformationalVersionAttribute>(typeof(Report).Assembly)?.InformationalVersion;
+
     public static string Write(string path, RobotConfig cfg, Builder b, RobotTests t, GameFolder.Result check, string folder)
     {
         var sb = new StringBuilder();
@@ -11,7 +13,7 @@ public static class Report
         int warn = t.Results.Count(r => r.Verdict == Verdict.Warn) + check.Warnings.Count;
         sb.AppendLine($"# {GameFolder.CleanName(cfg.RobotName)}: import report");
         sb.AppendLine();
-        sb.AppendLine($"Made {DateTime.Now:yyyy-MM-dd HH:mm} by RobotImporter {typeof(Report).Assembly.GetName().Version?.ToString(3)} from `{Path.GetFileName(cfg.StepFile)}`.");
+        sb.AppendLine($"Made {DateTime.Now:yyyy-MM-dd HH:mm} by RobotImporter {Version} from `{Path.GetFileName(cfg.StepFile)}`.");
         sb.AppendLine();
         sb.AppendLine(fail == 0 ? $"**All tests passed** ({warn} warning(s))." : $"**{fail} test(s) failed**, {warn} warning(s). Fix them in `robot.config.json` and run `RobotImporter build robot.config.json` again.");
         sb.AppendLine();

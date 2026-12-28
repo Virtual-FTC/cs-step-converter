@@ -1,8 +1,8 @@
 # Builds RobotImporter, and its optional window RobotImporterUI, for Windows, Linux and macOS. They need nothing else installed.
 #
 #   Every push to main, and every pull request: builds and tests it. The programs are on the run's page, under Artifacts.
-#   To publish a release: raise <Version> in RobotImporter.csproj, push that, and then
-#     git tag csharp-v1.10 && git push origin csharp-v1.10
+#   To publish a release: raise the versions in both .csproj files, push that, and then
+#     git tag csharp-v1.9a && git push origin csharp-v1.9a
 #   Making the release and its tag on the website works too. Either way the programs are added to it when all builds are done.
 #
 # The first run takes long, because it compiles OpenCASCADE. Later runs reuse that, unless native/build.cmake changes.
@@ -43,10 +43,10 @@ jobs:
       - name: The tag matches the version
         if: github.ref_type == 'tag'
         run: |
-          version=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' src/RobotImporter/RobotImporter.csproj)
+          version=$(sed -n 's:.*<InformationalVersion>\(.*\)</InformationalVersion>.*:\1:p' src/RobotImporter/RobotImporter.csproj)
           tag=${GITHUB_REF_NAME#csharp-v}
           if [ "$version" != "$tag" ] && [ "$version" != "$tag.0" ]; then
-            echo "::error::The tag is $GITHUB_REF_NAME, but <Version> in RobotImporter.csproj is $version."; exit 1
+            echo "::error::The tag is $GITHUB_REF_NAME, but <InformationalVersion> in RobotImporter.csproj is $version."; exit 1
           fi
 
       - uses: actions/setup-dotnet@v6

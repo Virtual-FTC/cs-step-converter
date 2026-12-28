@@ -8,7 +8,10 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>RobotImporterUI</AssemblyName>
     <RootNamespace>RobotImporter.UI</RootNamespace>
-    <Version>1.10.0</Version>
+    <!-- the version people see, and the number that .NET and macOS need for it: raise both -->
+    <InformationalVersion>1.9a</InformationalVersion>
+    <Version>1.9.1</Version>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <InvariantGlobalization>true</InvariantGlobalization>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
     <ApplicationManifest>app.manifest</ApplicationManifest>

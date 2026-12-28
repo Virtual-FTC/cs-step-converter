@@ -62,7 +62,7 @@ GitHub builds all the programs on every push to `main`. To build them yourself:
 
 The first build is slow, because it compiles the CAD library. The programs appear in `publish/`.
 
-To publish a release, raise `<Version>` in `RobotImporter.csproj`, push it, and push a tag such as `csharp-v1.10`. GitHub then builds the programs and adds them to the release for that tag, also when you made the release on the website.
+To publish a release, raise `<InformationalVersion>` and `<Version>` in both `.csproj` files, push that, and push a tag such as `csharp-v1.9a`. GitHub then builds the programs and adds them to the release for that tag, also when you made the release on the website.
 
 ## More
 
