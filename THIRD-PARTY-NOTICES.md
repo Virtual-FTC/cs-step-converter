@@ -1,6 +1,6 @@
 # Third-party software in RobotImporter
 
-RobotImporter itself has the MIT License (see `LICENSE`). The program also contains:
+RobotImporter and RobotImporterUI have the MIT License (see `LICENSE`). The programs also contain:
 
 ## Open CASCADE Technology 8.0.2
 
@@ -24,3 +24,12 @@ Copyright .NET Foundation and Contributors, MIT License: <https://github.com/dot
 * The GNU C++ runtime (libstdc++ and libgcc), GPL version 3 with the GCC Runtime Library Exception:
   <https://www.gnu.org/licenses/gcc-exception-3.1.html>
 * zlib, zlib License: <https://zlib.net/zlib_license.html>
+
+## In the window (RobotImporterUI)
+
+* Avalonia, MIT License: <https://github.com/AvaloniaUI/Avalonia/blob/master/licence.md>
+* SkiaSharp and HarfBuzzSharp, MIT License: <https://github.com/mono/SkiaSharp/blob/main/LICENSE.md>. They contain Skia
+  (BSD 3-Clause License: <https://github.com/google/skia/blob/main/LICENSE>) and HarfBuzz
+  (<https://github.com/harfbuzz/harfbuzz/blob/main/COPYING>).
+* On Windows, ANGLE, BSD 3-Clause License: <https://github.com/google/angle/blob/main/LICENSE>
+* The Inter font, SIL Open Font License 1.1: <https://github.com/rsms/inter/blob/master/LICENSE.txt>

@@ -1,0 +1,162 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ui="using:RobotImporter.UI"
+        x:Class="RobotImporter.UI.MainWindow"
+        Title="Robot Importer" Width="1240" Height="820" MinWidth="820" MinHeight="560"
+        DragDrop.AllowDrop="True">
+  <Window.Styles>
+    <Style Selector="TextBlock.label"><Setter Property="Margin" Value="0,12,0,4" /><Setter Property="TextWrapping" Value="Wrap" /></Style>
+    <Style Selector="TextBlock.hint"><Setter Property="Opacity" Value="0.65" /><Setter Property="FontSize" Value="12" /><Setter Property="TextWrapping" Value="Wrap" /></Style>
+    <Style Selector="ComboBox"><Setter Property="HorizontalAlignment" Value="Stretch" /></Style>
+    <Style Selector="ui|RobotView"><Setter Property="Cursor" Value="SizeAll" /></Style>
+  </Window.Styles>
+
+  <Grid ColumnDefinitions="350,*">
+
+    <!-- The questions -->
+    <Grid RowDefinitions="*,Auto">
+      <ScrollViewer>
+        <StackPanel Margin="18,16,18,12">
+          <TextBlock Classes="label" Margin="0,0,0,4" Text="Your robot's STEP file" />
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBox x:Name="StepBox" Watermark="Drop it here, or press Browse" />
+            <Button x:Name="BrowseStep" Grid.Column="1" Margin="6,0,0,0" Content="Browse…" />
+          </Grid>
+          <StackPanel x:Name="SavedPanel" IsVisible="False">
+            <TextBlock Classes="hint" Margin="0,8,0,0" Text="These are the answers from last time. Change what's wrong, and convert it again." />
+            <CheckBox x:Name="StartOver" Content="Find all its parts again" ToolTip.Tip="Choose this when the CAD file has changed. Your old robot.config.json is kept beside the new one." />
+          </StackPanel>
+
+          <TextBlock Classes="label" Text="Name in the game" />
+          <TextBox x:Name="NameBox" Watermark="From the CAD file" />
+
+          <TextBlock Classes="label" Text="Where will you play?" />
+          <ComboBox x:Name="Target" />
+          <TextBlock Classes="label" Text="Which way does its front point in the CAD?" />
+          <ComboBox x:Name="FrontAxis" />
+          <TextBlock Classes="label" Text="Where is the intake?" />
+          <ComboBox x:Name="Intake" />
+          <TextBlock Classes="label" Text="What kind of shooter does it have?" />
+          <ComboBox x:Name="Kind" />
+          <StackPanel x:Name="WebsitePanel">
+            <TextBlock Classes="label" Text="Which way does it shoot?" />
+            <ComboBox x:Name="WebsiteShoot" />
+          </StackPanel>
+          <StackPanel x:Name="AimPanel">
+            <TextBlock Classes="label" Text="Which way does it shoot?" />
+            <ComboBox x:Name="Aim" />
+            <StackPanel x:Name="RangePanel">
+              <TextBlock Classes="label" Text="How far can the turret turn? (0 = front, + = left)" />
+              <TextBox x:Name="Range" Text="-90..90" />
+            </StackPanel>
+            <TextBlock Classes="label" Text="What does it shoot?" />
+            <ComboBox x:Name="Shooters" />
+          </StackPanel>
+          <StackPanel x:Name="OfflinePanel">
+            <TextBlock Classes="label" Text="Does it have a flip-down bar for knocking off pollen?" />
+            <ComboBox x:Name="FlipBar" />
+            <TextBlock Classes="label" Text="Does it have a blocker that slides up?" />
+            <ComboBox x:Name="Blocker" />
+          </StackPanel>
+          <TextBlock Classes="label" Text="What drive wheels does it use?" />
+          <ComboBox x:Name="Wheels" />
+
+          <Expander Margin="0,16,0,0" HorizontalAlignment="Stretch" Header="If it picks the wrong parts">
+            <StackPanel>
+              <TextBlock Classes="hint" Text="Type names from the CAD file, with ; between them. Leave a box empty to let the importer find them." />
+              <TextBlock Classes="label" Text="Shooter parts" />
+              <TextBox x:Name="ShooterParts" />
+              <StackPanel x:Name="PartsPanel">
+                <TextBlock Classes="label" Text="Parts that turn with the turret" />
+                <TextBox x:Name="TurretParts" />
+                <TextBlock Classes="label" Text="Flip-down bar: its arms" />
+                <TextBox x:Name="FlipBarParts" />
+                <TextBlock Classes="label" Text="Flip-down bar: how far it swings (degrees)" />
+                <TextBox x:Name="FlipBarDegrees" />
+                <TextBlock Classes="label" Text="Blocker: the parts that slide" />
+                <TextBox x:Name="BlockerParts" />
+                <TextBlock Classes="label" Text="Blocker: how far it slides (inches)" />
+                <TextBox x:Name="BlockerTravel" />
+                <TextBlock Classes="label" Text="Where held pieces sit: forward,left,up in mm for each" />
+                <TextBox x:Name="HeldPlaces" Watermark="60,0,130;60,75,130" />
+              </StackPanel>
+            </StackPanel>
+          </Expander>
+
+          <TextBlock Classes="label" Text="Save in" />
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBox x:Name="SaveBox" Watermark="Next to the STEP file" />
+            <Button x:Name="BrowseSave" Grid.Column="1" Margin="6,0,0,0" Content="Browse…" />
+          </Grid>
+        </StackPanel>
+      </ScrollViewer>
+      <Border Grid.Row="1" Padding="18,12" BorderThickness="0,1,0,0" BorderBrush="#30808080">
+        <StackPanel Spacing="8">
+          <Button x:Name="Convert" Classes="accent" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Padding="0,10" Content="Convert" />
+          <Button x:Name="OpenFolder" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Content="Look at a game folder…" />
+        </StackPanel>
+      </Border>
+    </Grid>
+
+    <!-- The robot and the results -->
+    <Grid x:Name="Right" Grid.Column="1" RowDefinitions="*,Auto,Auto,0,0">
+      <ui:RobotView x:Name="View" />
+      <TextBlock x:Name="Empty" HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center" Foreground="#9AA4B2" FontSize="15" IsHitTestVisible="False"
+                 Text="Your robot will show up here" />
+      <ThemeVariantScope x:Name="ViewTools" IsVisible="False" RequestedThemeVariant="Dark" Margin="12" HorizontalAlignment="Left" VerticalAlignment="Top">
+      <StackPanel Spacing="6">
+        <StackPanel Orientation="Horizontal" Spacing="6">
+          <Button x:Name="FromFront" Content="Front" />
+          <Button x:Name="FromSide" Content="Side" />
+          <Button x:Name="FromBack" Content="Back" />
+          <Button x:Name="FromTop" Content="Top" />
+        </StackPanel>
+        <CheckBox x:Name="ShowWheels" IsChecked="True" Content="Wheels (the game draws its own)" />
+        <CheckBox x:Name="ShowBoxes" IsChecked="True" Content="Pick-up and shooting boxes" />
+        <CheckBox x:Name="ShowPieces" IsChecked="True" Content="Held pieces" />
+      </StackPanel>
+      </ThemeVariantScope>
+      <TextBlock x:Name="Caption" Margin="14,10" HorizontalAlignment="Right" VerticalAlignment="Top" TextAlignment="Right" Foreground="#C5CDD9" IsHitTestVisible="False" />
+
+      <WrapPanel x:Name="MoverPanel" Grid.Row="1" Margin="14,6" />
+
+      <Border x:Name="Banner" Grid.Row="2" IsVisible="False" Padding="14,8">
+        <Grid ColumnDefinitions="*,Auto">
+          <StackPanel VerticalAlignment="Center">
+            <TextBlock x:Name="BannerText" FontWeight="SemiBold" TextWrapping="Wrap" />
+            <TextBlock x:Name="BannerDetail" Classes="hint" MaxLines="3" TextTrimming="CharacterEllipsis" />
+            <ProgressBar x:Name="Busy" Margin="0,6,0,0" IsIndeterminate="True" IsVisible="False" />
+          </StackPanel>
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" Margin="12,0,0,0" VerticalAlignment="Center">
+            <Button x:Name="OpenWebsite" Content="Open the website" />
+            <Button x:Name="ShowFolder" Content="Show the game folder" />
+            <Button x:Name="ShowReport" Content="Report" />
+          </StackPanel>
+        </Grid>
+      </Border>
+      <GridSplitter Grid.Row="3" Background="#20808080" />
+      <TabControl x:Name="Tabs" Grid.Row="4" Padding="0">
+        <TabItem Header="Checks" FontSize="15">
+          <ScrollViewer>
+            <ItemsControl x:Name="Checks" Margin="14,4">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="ui:Check">
+                  <Grid ColumnDefinitions="22,*" Margin="0,3">
+                    <TextBlock Text="{Binding Mark}" Foreground="{Binding Colour}" FontWeight="Bold" FontSize="13" />
+                    <StackPanel Grid.Column="1">
+                      <TextBlock Text="{Binding Title}" FontSize="13" TextWrapping="Wrap" />
+                      <TextBlock Classes="hint" Text="{Binding Detail}" />
+                    </StackPanel>
+                  </Grid>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </ScrollViewer>
+        </TabItem>
+        <TabItem Header="Log" FontSize="15">
+          <TextBox x:Name="Log" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap" BorderThickness="0" FontSize="12" FontFamily="Consolas,Menlo,DejaVu Sans Mono,monospace" />
+        </TabItem>
+      </TabControl>
+    </Grid>
+  </Grid>
+</Window>

@@ -1,4 +1,4 @@
-# Builds RobotImporter for Windows, Linux and macOS. Each one is a single program that needs nothing else installed.
+# Builds RobotImporter, and its optional window RobotImporterUI, for Windows, Linux and macOS. They need nothing else installed.
 #
 #   Every push to main, and every pull request: builds and tests it. The programs are on the run's page, under Artifacts.
 #   To publish a release: raise <Version> in RobotImporter.csproj, push that, and then
@@ -124,8 +124,36 @@ jobs:
       - name: Package
         run: |
           mkdir RobotImporter
-          cp publish/${{ matrix.name }}/RobotImporter* LICENSE THIRD-PARTY-NOTICES.md RobotImporter/
-          rm -rf RobotImporter/*.pdb RobotImporter/*.dbg RobotImporter/*.dSYM
+          cp LICENSE THIRD-PARTY-NOTICES.md RobotImporter/
+          cd publish/${{ matrix.name }}
+          case "$RUNNER_OS" in
+            Windows) cp RobotImporter.exe ui/RobotImporterUI.exe ../../RobotImporter/ ;;
+            macOS) cp -R RobotImporter "Robot Importer.app" ../../RobotImporter/ ;;
+            Linux) cp RobotImporter ui/RobotImporterUI ../../RobotImporter/ ;;
+          esac
+          cd ../..
+
+      # It converts a robot with the converter beside it, saves a picture of its window, and closes
+      - name: Test the window
+        timeout-minutes: 5
+        run: |
+          mkdir -p window
+          cp samples/test_mecanum_bot.step window/robot.step
+          case "$RUNNER_OS" in
+            Windows) RobotImporter/RobotImporterUI.exe window/robot.step --picture window/window.png ;;
+            macOS) "RobotImporter/Robot Importer.app/Contents/MacOS/RobotImporterUI" window/robot.step --picture window/window.png ;;
+            Linux) xvfb-run -a RobotImporter/RobotImporterUI window/robot.step --picture window/window.png ;;
+          esac
+          test -s window/window.png
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: window-${{ matrix.name }}
+          path: window/window.png
+          if-no-files-found: ignore
+
+      - name: Archive
+        run: |
           ls -l RobotImporter
           if [ "$RUNNER_OS" = Windows ]; then 7z a -tzip -mx=9 "${{ matrix.package }}" ./RobotImporter/* > /dev/null
           else tar czf "${{ matrix.package }}" RobotImporter; fi
@@ -144,6 +172,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v8
         with:
+          pattern: RobotImporter-*
           merge-multiple: true
       - name: Publish the release
         env:
@@ -151,7 +180,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           cat > notes.md <<'EOF'
-          Turns a robot's STEP file into a game folder for the Virtual Robot Simulator. It is one program: you don't need FreeCAD, .NET or anything else.
+          Turns a robot's STEP file into a game folder for the Virtual Robot Simulator. You don't need FreeCAD, .NET or anything else.
 
           | Your computer | Download |
           |---|---|
@@ -160,8 +189,11 @@ jobs:
           | Mac with an Apple chip | `RobotImporter-macos-arm64.tar.gz` |
           | Mac with an Intel chip | `RobotImporter-macos-x64.tar.gz` |
 
-          Extract it, open a terminal in that folder and run `.\RobotImporter.exe "C:\path\to\MyRobot.step"` (Windows) or `./RobotImporter MyRobot.step`.
+          Extract it, and keep the files together. There are two ways to use it:
 
-          The program isn't signed. If Windows says it "protected your PC", click More info > Run anyway. On a Mac, run `xattr -d com.apple.quarantine RobotImporter` first.
+          - **With a window:** open `RobotImporterUI` (on a Mac, `Robot Importer`). Choose the STEP file, press Convert, and look at your robot in 3D.
+          - **In a terminal:** run `.\RobotImporter.exe "C:\path\to\MyRobot.step"` (Windows) or `./RobotImporter MyRobot.step`.
+
+          The programs aren't signed. If Windows says it "protected your PC", click More info > Run anyway. On a Mac, first run `xattr -dr com.apple.quarantine` on the extracted folder.
           EOF
           gh release create "$GITHUB_REF_NAME" RobotImporter-* --verify-tag --title "C# Robot Importer ${GITHUB_REF_NAME#csharp-v}" --notes-file notes.md --generate-notes

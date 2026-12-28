@@ -1,6 +1,6 @@
 # RobotImporter
 
-**Just want to use it?** Download the ready-made program for Windows, Linux or macOS from the [latest release](https://github.com/jweiland1/claudeimporter/releases/latest). It's one file, and you don't need to install anything else. It makes robots for the website or for the [offline BioBuzz game](https://github.com/VRS-RobotImporter/RobotImporter/releases/tag/biobuzz-webgl-v0.4.6).
+**Just want to use it?** Download the ready-made program for Windows, Linux or macOS from the [latest release](https://github.com/jweiland1/claudeimporter/releases/latest). You don't need to install anything else. Open `RobotImporterUI` for a window with buttons and a 3D view, or use `RobotImporter` in a terminal. It makes robots for the website or for the [offline BioBuzz game](https://github.com/VRS-RobotImporter/RobotImporter/releases/tag/biobuzz-webgl-v0.4.6).
 
 **Prefer windows and buttons to typing commands?** The [Robot Importer app](https://github.com/VRS-RobotImporter/RobotImporter/releases/tag/v0.2.0) (version 0.2.0 or newer) finds the same intake, shooter and moving parts.
 
@@ -38,6 +38,7 @@ Then you drive it for real on the website with a gamepad (see *Put it in the gam
 ## Requirements
 
 Windows 10 or newer, macOS 12 or newer, or any 64-bit (x64) Linux. Nothing else: no FreeCAD, .NET or other runtime.
+The window (`RobotImporterUI`) uses the libraries every Linux desktop already has (glibc, libstdc++, X11 and fontconfig), so on Alpine Linux only `RobotImporter` works.
 
 ## Build
 
@@ -60,6 +61,12 @@ After that, `dotnet run` in `src/RobotImporter` works too on Windows and macOS. 
 `cmake -DNAME=linux-x64 -P native/build.cmake`.
 
 ## Use
+
+With a window: open `RobotImporterUI` (on a Mac: `Robot Importer`), choose or drop your STEP file, answer what you know, and press **Convert**.
+It shows the robot in 3D with the pick-up and shooting boxes and the held pieces, and sliders move its joints, turret, blocker and flip-down bar.
+**Look at a game folder…** shows a robot that was made earlier. The window is optional: it runs the `RobotImporter` program, which has to be in the same folder.
+
+In a terminal:
 
 ```
 RobotImporter MyRobot.step --name "Team 1234 Bot"
@@ -241,6 +248,7 @@ The website (`robotFiles.mjs`) and the game's importer read this. It matches wha
 | `Program.cs` | Command line. |
 | `StepFile.cs` | STEP (ISO 10303-21) reader: header, units, part names, assembly tree. |
 | `StepGeometry.cs` + `native/stepreader.cpp` | Reads the shapes in the STEP file with Open CASCADE. `native/build.cmake` builds both. |
+| `src/RobotImporter.UI/` | The optional window: `Converter.cs` runs RobotImporter, `Robot.cs` reads the game folder, `Renderer.cs` and `RobotView.cs` draw it. |
 | `Analyzer.cs` | Finds the robot's axes, wheels, roller angles, motors, sub-assemblies and pivots; writes the first config. |
 | `Builder.cs` | Links, joints, meshes, masses; writes the URDF and STL files. |
 | `Mechanisms.cs` | Pick-up and shooting boxes, the shot's path, and their `<collider>` tags. |
