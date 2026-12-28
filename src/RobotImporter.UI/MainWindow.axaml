@@ -7,6 +7,7 @@
   <Window.Styles>
     <Style Selector="TextBlock.label"><Setter Property="Margin" Value="0,12,0,4" /><Setter Property="TextWrapping" Value="Wrap" /></Style>
     <Style Selector="TextBlock.hint"><Setter Property="Opacity" Value="0.65" /><Setter Property="FontSize" Value="12" /><Setter Property="TextWrapping" Value="Wrap" /></Style>
+    <Style Selector="StackPanel#QuestionsPanel:disabled TextBlock.label, StackPanel#QuestionsPanel:disabled TextBlock.title, StackPanel#QuestionsPanel:disabled TextBlock.hint"><Setter Property="Opacity" Value="0.4" /></Style>
     <Style Selector="RadioButton.choice"><Setter Property="Margin" Value="2,0" /><Setter Property="Padding" Value="0,6" /><Setter Property="HorizontalAlignment" Value="Stretch" /><Setter Property="HorizontalContentAlignment" Value="Center" /></Style>
     <Style Selector="ComboBox"><Setter Property="HorizontalAlignment" Value="Stretch" /></Style>
     <Style Selector="ui|RobotView"><Setter Property="Cursor" Value="SizeAll" /></Style>
@@ -28,11 +29,12 @@
             <CheckBox x:Name="StartOver" Content="Find all its parts again" ToolTip.Tip="Choose this when the CAD file has changed. Your old robot.config.json is kept beside the new one." />
           </StackPanel>
 
+          <StackPanel x:Name="QuestionsPanel" IsEnabled="False">
           <TextBlock Classes="label" Text="Name in the game" />
           <TextBox x:Name="NameBox" Watermark="From the CAD file" />
 
           <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,12,0,4">
-            <TextBlock Text="File version" VerticalAlignment="Center" />
+            <TextBlock Classes="title" Text="File version" VerticalAlignment="Center" />
             <Button x:Name="VersionHelp" Content="?" Width="20" Height="20" Padding="0" CornerRadius="10" FontSize="12" FontWeight="Bold"
                     HorizontalContentAlignment="Center" VerticalContentAlignment="Center" AutomationProperties.Name="What is the difference between the file versions?"
                     ToolTip.Tip="What's the difference?">
@@ -113,11 +115,12 @@
             <TextBox x:Name="SaveBox" Watermark="A new folder next to the STEP file" />
             <Button x:Name="BrowseSave" Grid.Column="1" Margin="6,0,0,0" Content="Browse…" />
           </Grid>
+          </StackPanel>
         </StackPanel>
       </ScrollViewer>
       <Border Grid.Row="1" Padding="18,12" BorderThickness="0,1,0,0" BorderBrush="#30808080">
         <StackPanel Spacing="8">
-          <Button x:Name="Convert" Classes="accent" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Padding="0,10" Content="Convert" />
+          <Button x:Name="Convert" IsEnabled="False" Classes="accent" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Padding="0,10" Content="Convert" />
           <Button x:Name="OpenFolder" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Content="Look at a game folder…" />
         </StackPanel>
       </Border>

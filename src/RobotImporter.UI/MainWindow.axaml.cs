@@ -199,11 +199,19 @@ public sealed partial class MainWindow : Window
             SaveBox.Text = folder; // comes back here, for the saved answers
             SaveBox.CaretIndex = folder.Length; // the end of the path says the most
         }
+        AllowQuestions();
         ToolTip.SetTip(SaveBox, SaveBox.Text);
         string config = "";
         if (File.Exists(step)) config = Path.Combine(RobotFolder(step), "robot.config.json");
         ReadSaved(config);
         if (newRobot) StartPreview();
+    }
+
+    /// <summary>The questions and Convert are greyed out until there is a CAD file.</summary>
+    void AllowQuestions()
+    {
+        QuestionsPanel.IsEnabled = File.Exists(PathIn(StepBox));
+        Convert.IsEnabled = QuestionsPanel.IsEnabled || Converting; // it's the Stop button then
     }
 
     /// <summary>Where everything about this robot goes: what the "Save in" box says.</summary>
@@ -396,6 +404,7 @@ public sealed partial class MainWindow : Window
             Convert.Content = "Convert";
             OpenFolder.IsEnabled = FrontAxis.IsEnabled = true;
             Busy.IsVisible = false;
+            AllowQuestions();
         }
     }
 
