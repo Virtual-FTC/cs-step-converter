@@ -18,7 +18,6 @@
 #include <vector>
 
 #include <BRepAdaptor_Surface.hxx>
-#include <BRepBndLib.hxx>
 #include <BRepGProp.hxx>
 #include <BRepMesh_IncrementalMesh.hxx>
 #include <BRep_Tool.hxx>
@@ -65,7 +64,6 @@ struct Drawn {
     gp_Dir inertiaAxes[3];
     double inertiaMoments[3] = {0, 0, 0};
     std::vector<Cylinder> cylinders;
-    Bnd_Box box;
 };
 
 struct Reader {
@@ -162,7 +160,6 @@ struct Reader {
         d.volume = std::abs(volume.Mass());
         d.area = surface.Mass();
         d.center = volume.CentreOfMass();
-        BRepBndLib::AddOptimal(solid, d.box, false, false);
         if (d.volume > 1e-9) {
             GProp_PrincipalProps p = volume.PrincipalProperties();
             d.inertiaAxes[0] = p.FirstAxisOfInertia();
@@ -186,19 +183,11 @@ struct Reader {
         all.push_back({c.Radius(), c.Axis().Direction(), c.Location(), area.Mass()});
     }
 
-    /// The box around the solid where it is placed. Turned by quarter turns, the box just turns along; otherwise it is worked out again.
-    static Bnd_Box boxOf(const Drawn& d, const TopoDS_Shape& placed, const gp_Trsf& move) {
-        if (!d.box.IsVoid()) {
-            bool quarterTurns = true;
-            for (int r = 1; r <= 3; r++)
-                for (int c = 1; c <= 3; c++) {
-                    const double v = std::abs(move.Value(r, c));
-                    if (v > 1e-9 && std::abs(v - 1) > 1e-9) quarterTurns = false;
-                }
-            if (quarterTurns) return d.box.Transformed(move);
-        }
+    /// The box around the solid where it is placed, from its triangles. BRepBndLib::AddOptimal makes it too big around some curved
+    /// faces: by 15 mm around a mecanum roller, which made the wheel too big, and the robot's body too low to drive well.
+    static Bnd_Box boxOf(const Drawn& d, const gp_Trsf& move) {
         Bnd_Box box;
-        BRepBndLib::AddOptimal(placed, box, false, false);
+        for (const gp_Pnt& p : d.points) box.Add(p.Transformed(move));
         return box;
     }
 
@@ -210,7 +199,7 @@ struct Reader {
         const std::string stl = "parts/part_" + std::to_string(parts.size()) + ".stl";
         writeStl(out / fs::u8path(stl), d, move);
 
-        Bnd_Box box = boxOf(d, solid, move);
+        Bnd_Box box = boxOf(d, move);
         double lo[3], hi[3];
         box.SetGap(0);
         box.Get(lo[0], lo[1], lo[2], hi[0], hi[1], hi[2]);
