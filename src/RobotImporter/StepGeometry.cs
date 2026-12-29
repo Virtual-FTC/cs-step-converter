@@ -10,7 +10,7 @@ namespace RobotImporter;
 public static partial class StepGeometry
 {
     /// <summary>Change this when the reader gives other results, so that parts read by an older version are read again.</summary>
-    const string ReaderVersion = "occt-8.0.2-1";
+    const string ReaderVersion = "occt-8.0.2-2";
 
     // Paths are UTF-8. Returns how many solids were found, or -1 with the reason in error.
     [LibraryImport("stepreader", EntryPoint = "step_read", StringMarshalling = StringMarshalling.Utf8)]
