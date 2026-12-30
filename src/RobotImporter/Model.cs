@@ -89,6 +89,8 @@ public sealed class RobotConfig
     /// <summary>"auto" or an axis of the CAD file: +X -X +Y -Y +Z -Z.</summary>
     public string UpAxis { get; set; } = "auto";
     public string ForwardAxis { get; set; } = "auto";
+    /// <summary>false: nothing in the CAD says which end is the front, so forwardAxis is only a guess and the importer warns.</summary>
+    public bool FrontSure { get; set; } = true;
     public double RobotMassKg { get; set; } = 12;
     /// <summary>2: the newest version of the game's robot files, robotfile.vrsbot. 1: the same robot, also under the older name for games that don't know that yet. 0: the oldest, for the website's game. The game folder says which it is (fileVersion in its robot file).</summary>
     public int FileVersion { get; set; } = UsualVersion;

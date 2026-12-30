@@ -31,7 +31,7 @@ public sealed class RobotTests
     // ------------------------------------------------------------------ picking up and shooting
 
     public readonly List<string> MechanismTable = new();
-    public const string HeldName = "Held pieces sit inside the robot", WayName = "Which way it shoots";
+    public const string HeldName = "Held pieces sit inside the robot", WayName = "Which way it shoots", FrontName = "Which end is the front";
 
     void TestMechanisms()
     {
@@ -291,6 +291,11 @@ public sealed class RobotTests
         var bottoms = wheels.Select(w => w.Pivot.Z - w.Wheel!.RadiusMm).ToList();
         Add("Wheels", "All four touch the floor", bottoms.Max() - bottoms.Min() < 2 ? Verdict.Pass : Verdict.Fail,
             bottoms.Max() - bottoms.Min() < 2 ? "level within 2 mm" : $"one wheel is {bottoms.Max() - bottoms.Min():0.#} mm higher: the robot would rock");
+        if (!cfg.FrontSure)
+        {
+            var other = (cfg.ForwardAxis[0] == '+' ? "-" : "+") + cfg.ForwardAxis[1..];
+            Add("Wheels", FrontName, Verdict.Warn, $"I'm not sure which end of this robot is the front. I guessed the CAD's {cfg.ForwardAxis} end. If the intake is at the other end, run again with --front {other}");
+        }
         var axles = wheels.Select(w => w.Axis).ToList();
         Add("Wheels", "Axles line up across the robot", axles.All(a => Math.Abs(a.Y) > 0.999) ? Verdict.Pass : Verdict.Fail,
             axles.All(a => Math.Abs(a.Y) > 0.999) ? "every axle points left-right" : "an axle is not left-right: check upAxis/forwardAxis");

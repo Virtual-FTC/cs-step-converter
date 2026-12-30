@@ -247,6 +247,21 @@ public static class SelfTest
             cad.Parts = before;
             return $"{c.Mechanisms.Shoot} {c.Mechanisms.ShootSure}";
         }
+        // six small wheels in a row at one end of a robot whose part names say nothing (0: no row, 2: a row at both ends)
+        string Front(int end, string? flag = null)
+        {
+            cad.Parts = plain.ToList();
+            foreach (int e in end == 2 ? new[] { 1, -1 } : end == 0 ? Array.Empty<int>() : new[] { end })
+                for (int i = 0; i < 6; i++)
+                {
+                    var at = new Vec3(-105 + 40 * i, e * 230, 88);
+                    Add($"TTB-0010{(i < 3 ? "-LH" : "-RH")}:{i + 1}", P(R), Cyl(at, Vec3.UnitX, 24, 12), Math.PI * 576 * 12, C(24, Vec3.UnitX, at));
+                }
+            var c = Fresh();
+            if (flag != null) c = Questions.Apply(c, new() { ["front"] = flag }, Fresh);
+            cad.Parts = before;
+            return $"{c.ForwardAxis} {c.FrontSure}";
+        }
         // an open box to hold pieces, 200 mm wide, with a shooter wheel at its back
         Mechanisms.Plan Hopper()
         {
@@ -297,6 +312,7 @@ public static class SelfTest
             ("flip-down bar: a round bar pushes pieces like a roller, whatever its name", beltBuild.Bar is { Rollers.Count: 1 } bb && Math.Abs(bb.Rollers[0].Radius - 60) < 1),
             ("a catapult holds its pieces side by side in the tray, and a flywheel robot doesn't", inTray.Split(';') is { Length: 4 } ts && ts.Select(t => t.Split(' ')[1]).Distinct().Count() == 1 && ts.Select(t => int.Parse(t.Split(' ')[0])).OrderBy(x => x).SequenceEqual(new[] { -111, -37, 37, 111 }) && Held(trayCad, "flywheel") == ""),
             ("the way it shoots: the top of the hood decides, not the side the shooter sits on", ShootWay.Leans(HoodPlate(-1)) is "back" && ShootWay.Leans(HoodPlate(1)) is "front" && ShootWay.Leans(HoodPlate(0)) is null),
+            ("the front: a row of small wheels shows it when no name does, and without one it is a guess that warns", Front(1) is "+Y True" && Front(-1) is "-Y True" && Front(0) is "+Y False" && Front(2) is "+Y False" && Front(0, "+Y") is "+Y True" && Front(0, "-Y") is "-Y True"),
             ("the way it shoots: a hood makes it sure, and without one it is a guess that asks or warns", Way(true) is "back True" && Way(false) is "left False" && Way(false, "2") is "back True" && Way(false, null, "right") is "right True"),
             ("held pieces: with no channel they sit in the hopper, all of them apart", hopper.FoundSpace && !hopper.FoundChannel && hopper.HoldPath.Count == 4 && hopper.HoldPath.All(p => Math.Abs(p.X) < 95 && Math.Abs(p.Z) < 95 && p.Y > 135) && Enumerable.Range(0, 4).All(i => Enumerable.Range(0, i).All(j => (hopper.HoldPath[i] - hopper.HoldPath[j]).Length >= 71.9))),
             ("held pieces: the team's own places are used, and wrong ones are refused", PlanOf("single", "front", m => m.HeldMm = Questions.Held("60,10,130;0,0,130;-60,0,130;-120,0,130")) is { OwnPlaces: true, Problems.Count: 0 } ow && (ow.HoldPath[0] - new Vec3(10, 130, 60)).Length < 0.01

@@ -290,7 +290,7 @@ public static class Program
         var notes = Questions.WebsiteNotes(cfg);
         foreach (var n1 in notes) Console.WriteLine(n1);
         if (notes.Count > 0) Console.WriteLine();
-        foreach (var r in t.Results.Where(r => r.Verdict == Verdict.Warn && r.Name is RobotTests.WayName or RobotTests.HeldName)) Console.WriteLine($"PLEASE CHECK: {r.Detail}\n");
+        foreach (var r in t.Results.Where(r => r.Verdict == Verdict.Warn && r.Name is RobotTests.WayName or RobotTests.HeldName or RobotTests.FrontName)) Console.WriteLine($"PLEASE CHECK: {r.Detail}\n");
         Console.WriteLine($"File version: v{cfg.FileVersion}");
         Console.WriteLine($"Game folder: {folder}");
         Console.WriteLine($"Report:      {report}");
