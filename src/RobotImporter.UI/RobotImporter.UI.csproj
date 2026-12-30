@@ -9,8 +9,8 @@
     <AssemblyName>RobotImporterUI</AssemblyName>
     <RootNamespace>RobotImporter.UI</RootNamespace>
     <!-- the version people see, and the number that .NET and macOS need for it: raise both -->
-    <InformationalVersion>1.9a</InformationalVersion>
-    <Version>1.9.1</Version>
+    <InformationalVersion>1.9b</InformationalVersion>
+    <Version>1.9.2</Version>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <InvariantGlobalization>true</InvariantGlobalization>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
