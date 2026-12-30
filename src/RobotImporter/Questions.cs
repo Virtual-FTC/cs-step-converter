@@ -291,6 +291,8 @@ public static class Questions
         else if (Answer("front") is { } front && front != cfg.ForwardAxis)
             cfg.Notes.Add($"The front can't be {front}, because the robot stands along the CAD's {cfg.UpAxis} axis. I used {cfg.ForwardAxis} instead.");
 
+        if (Answer("front") is { } said && said == cfg.ForwardAxis) cfg.FrontSure = true;
+
         if (Answer("file-version") is { } version) cfg.FileVersion = version[1] - '0';
         var m = cfg.Mechanisms;
         // a new answer about a fixed shooter counts on the website too

@@ -223,15 +223,24 @@ public sealed class Analyzer
         {
             // Forward is across the axles. Its sign can't be known from the wheels alone: we take the CAD's
             // positive direction, unless a part named like an intake or claw sits clearly at the other end.
+            // Many teams' parts are only numbers, so without a name we look for the intake's row of small wheels.
             var f = frame.Up.Cross(axle);
             int k = Math.Abs(f.X) > 0.5 ? 0 : Math.Abs(f.Y) > 0.5 ? 1 : 2;
             var fwd = Basis(k);
             var front = cad.Parts.Where(p => Regex.IsMatch(p.FullPath, "intake|claw|grip|front", RegexOptions.IgnoreCase)).ToList();
-            if (front.Count > 0)
+            double c = front.Count > 0 ? BoxOf(front).Center.Dot(fwd) - BoxOf(drive.SelectMany(d => d.Parts)).Center.Dot(fwd) : 0;
+            if (Math.Abs(c) > 20)
             {
-                double c = BoxOf(front).Center.Dot(fwd) - BoxOf(drive.SelectMany(d => d.Parts)).Center.Dot(fwd);
-                if (c < -20) fwd = -fwd;
+                if (c < 0) fwd = -fwd;
+                cfg.FrontSure = true;
             }
+            else if (IntakeRow.Find(cad.Parts, drive.SelectMany(d => d.Parts), frame.Up, fwd, axle) is { } row)
+            {
+                if (row.End < 0) fwd = -fwd;
+                cfg.FrontSure = true;
+                Findings.Add($"Front: no part's name says which end is the front, but {row.Count} small wheels ({row.Label}) sit in a row at the CAD's {AxisName(fwd)} end, like an intake. I made that end the front.");
+            }
+            else cfg.FrontSure = false;
             frame.Forward = fwd;
         }
         if (Math.Abs(frame.Forward.Dot(frame.Up)) > 0.1) throw new InvalidDataException("forwardAxis and upAxis in the config point the same way");

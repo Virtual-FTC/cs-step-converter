@@ -121,6 +121,7 @@ To see a robot that you converted before, press "Look at a game folder".
 ## Common ones
 
 - **Wheels not found:** the wheels must be in the file as solid parts, and stand on the floor together. Put "wheel" in their names.
+- **"I'm not sure which end of this robot is the front":** look at the arrow in the 3D view. If it points away from the intake, press the opposite direction under the front question.
 - **"I'm not sure which way this robot shoots":** answer "Which way does it shoot?".
 - **Held pieces show inside solid parts:** that only looks odd. To move them, open "If it picks the wrong parts" and fill in where they sit.
 - **Parts collide:** an arm or slide hits something within its limits. Try its slider in the 3D view.
