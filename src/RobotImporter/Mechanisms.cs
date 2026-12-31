@@ -117,6 +117,7 @@ public static class Mechanisms
         public bool Dual;
         public List<Vec3> HoldPath = new(); // where held pieces sit, LUF mm, shooter end first
         public bool FoundChannel, FoundSpace;
+        public List<int> InTheOpen = new(); // held pieces that nothing on the robot hides, from 1
         public bool OwnPlaces;              // the team gave the places (heldMm)
         public string PocketsAre = "";      // "in the catapult's tray" when they sit in places of their own, not in a line
         public bool Website;                // for the website's older game
@@ -225,11 +226,12 @@ public static class Mechanisms
             return p.Side switch { "front" => c with { Z = c.Z - back }, "back" => c with { Z = c.Z + back }, "left" => c with { X = c.X - back }, _ => c with { X = c.X + back } };
         }
         if (lanes && p.HoldPath.Count > 0) p.HoldPath[0] = Waits(pollenLane!.Value, BallRadius * 1000);
+        if (m.HeldMm is not { Count: > 0 }) p.InTheOpen = RobotImporter.HoldPath.KeepInside(shape, p.Lo, p.Hi, p.HoldPath, holds, p.Pickup, p.PocketsAre == "" ? 6 : 0);
         if (m.HeldMm is { Count: > 0 } mine)
         {
             if (mine.Any(q => q is not { Length: 3 })) p.Problems.Add("mechanisms.heldMm needs [forward, left, up] in mm for each piece");
             else if (mine.Count < p.Pollen) p.Problems.Add($"mechanisms.heldMm has {mine.Count} place(s), but the robot holds {p.Pollen} pollen: give one for each");
-            else { p.HoldPath = mine.Select(q => Luf(new Vec3(q[0], q[1], q[2]))).ToList(); p.OwnPlaces = true; p.PocketsAre = ""; }
+            else { p.HoldPath = mine.Select(q => Luf(new Vec3(q[0], q[1], q[2]))).ToList(); p.OwnPlaces = true; p.PocketsAre = ""; p.InTheOpen = RobotImporter.HoldPath.Outside(shape, p.Lo, p.Hi, p.HoldPath, p.Pollen, p.Pickup); }
         }
         // <store> has to come first, or the game holds one piece whatever the limit says
         p.Intake = new Box("Intake", ic, isz, new double[] { 0, 0, 0, 1 },
@@ -238,6 +240,7 @@ public static class Mechanisms
             IntakeTag(website ? "" : "Pollen"));
         var nectarPath = p.Dual ? RobotImporter.HoldPath.Nectar(shape, p.Lo, p.Hi, p.HoldPath) : new();
         if (lanes && nectarPath.Count > 0) nectarPath[0] = Waits(nectarLane!.Value, 46);
+        if (p.Dual) RobotImporter.HoldPath.KeepInside(shape, p.Lo, p.Hi, nectarPath, 1, p.Pickup);
         if (p.Dual)
             p.NectarIntake = new Box("Nectar Intake", ic, isz, new double[] { 0, 0, 0, 1 },
                 $"\t\t<!--{NectarComment}-->\n" +

@@ -90,7 +90,7 @@ public static class HoldPath
             {
                 if (solid[x, y, z] || !Clear(solid, r, x, y, z) || !Hit(x, y, z, 0, -1, 0, 12)) continue; // a floor within reach
                 int walls = (Hit(x, y, z, 1, 0, 0, nx) ? 1 : 0) + (Hit(x, y, z, -1, 0, 0, nx) ? 1 : 0) + (Hit(x, y, z, 0, 0, 1, nz) ? 1 : 0) + (Hit(x, y, z, 0, 0, -1, nz) ? 1 : 0);
-                if (walls >= 3) spots.Add(At(x, y, z));
+                if (walls >= 3 && Enclosed(solid, lo, At(x, y, z))) spots.Add(At(x, y, z)); // not on top of something low, with walls only far away
             }
             bool Open(Vec3 a, Vec3 b)
             {
@@ -131,6 +131,103 @@ public static class HoldPath
             for (int iy = topCell; iy * Cell > 2 * radius + BallRadius; iy--) if (Clear(solid, 4, ix, iy, iz)) { y = lo.Y + (iy + 0.5) * Cell; break; }
         }
         return new() { at with { Y = Math.Max(y, at.Y) }, inEnd };
+    }
+
+    /// <summary>Whether a ball there is inside the robot: parts around it in at least 8 of 16 level directions at its middle (one flat wall gives 7), and 6 near its top.</summary>
+    static bool Enclosed(bool[,,] solid, Vec3 lo, Vec3 p, int middle = 8, int top = 6) => Around(solid, lo, p) >= middle && Around(solid, lo, p with { Y = p.Y + 26 }) >= top;
+
+    static int Around(bool[,,] solid, Vec3 lo, Vec3 p)
+    {
+        int n = 0;
+        for (int k = 0; k < 16; k++)
+        {
+            double dx = Math.Cos(k * Math.PI / 8), dz = Math.Sin(k * Math.PI / 8);
+            for (int s = 1; ; s++)
+            {
+                int x = (int)Math.Floor((p.X + dx * s * Cell - lo.X) / Cell), y = (int)Math.Floor((p.Y - lo.Y) / Cell), z = (int)Math.Floor((p.Z + dz * s * Cell - lo.Z) / Cell);
+                if (x < 0 || y < 0 || z < 0 || x >= solid.GetLength(0) || y >= solid.GetLength(1) || z >= solid.GetLength(2)) break;
+                if (solid[x, y, z]) { n++; break; }
+            }
+        }
+        return n;
+    }
+
+    /// <summary>Whether the robot hides a ball there from the side it picks up on: something is in front of at least a fifth of it. In the intake's mouth nothing is.</summary>
+    static bool Hidden(bool[,,] solid, Vec3 lo, Vec3 p, string pickup)
+    {
+        double face = pickup switch { "back" => -90, "left" => 0, "right" => 180, _ => 90 }; // degrees from +X to +Z
+        int hit = 0, all = 0;
+        for (int k = -3; k <= 3; k++)
+        {
+            double a = (face + k * 20) * Math.PI / 180, dx = Math.Cos(a), dz = Math.Sin(a);
+            foreach (int across in new[] { -25, 0, 25 }) foreach (int up in new[] { -20, 0, 20 })
+            {
+                all++;
+                double f = face * Math.PI / 180, ox = p.X - Math.Sin(f) * across, oz = p.Z + Math.Cos(f) * across;
+                for (int s = 1; ; s++)
+                {
+                    int x = (int)Math.Floor((ox + dx * s * Cell - lo.X) / Cell), y = (int)Math.Floor((p.Y + up - lo.Y) / Cell), z = (int)Math.Floor((oz + dz * s * Cell - lo.Z) / Cell);
+                    if (x < 0 || y < 0 || z < 0 || x >= solid.GetLength(0) || y >= solid.GetLength(1) || z >= solid.GetLength(2)) break;
+                    if (solid[x, y, z]) { hit++; break; }
+                }
+            }
+        }
+        return hit * 5 >= all;
+    }
+
+    /// <summary>Whether a ball there stays within the robot's outline. One in a tray may stand up higher than the robot.</summary>
+    static bool Within(Vec3 lo, Vec3 hi, Vec3 p, bool tray = false)
+    {
+        const double r = BallRadius - 6;
+        return p.X >= lo.X + r && p.X <= hi.X - r && p.Z >= lo.Z + r && p.Z <= hi.Z - r && p.Y >= lo.Y + r && (tray || p.Y <= hi.Y - r);
+    }
+
+    /// <summary>The numbers (from 1) of the first `holds` places that are out in the open or in the mouth of the intake.</summary>
+    public static List<int> Outside(IReadOnlyList<Vec3> tri, Vec3 lo, Vec3 hi, List<Vec3> path, int holds, string pickup)
+    {
+        FindColumn(tri, lo, hi, out _, out _, out _, out var solid);
+        return Enumerable.Range(0, Math.Min(holds, path.Count)).Where(i => solid == null || !Within(lo, hi, path[i]) || !Enclosed(solid, lo, path[i]) || !Hidden(solid, lo, path[i], pickup)).Select(i => i + 1).ToList();
+    }
+
+    /// <summary>
+    /// Moves any of the first `holds` places that is out in the open, or in the mouth of the intake, to one inside the robot: the next shot
+    /// straight down if it can, so it stays under its turret, and the others to the nearest open space. With no space left that is as big as
+    /// a ball, it goes in among the parts. `rim`: how many ways a piece needs parts around its top: 0 for a tray or a carousel, which has walls
+    /// lower than a piece. Returns the numbers (from 1) of those that nothing on the robot hides, such as on a bare plate.
+    /// </summary>
+    public static List<int> KeepInside(IReadOnlyList<Vec3> tri, Vec3 lo, Vec3 hi, List<Vec3> path, int holds, string pickup, int rim = 6)
+    {
+        holds = Math.Min(holds, path.Count);
+        FindColumn(tri, lo, hi, out _, out _, out _, out var solid);
+        if (solid == null) return Enumerable.Range(1, holds).ToList();
+        for (int i = 0; i < holds; i++)
+        {
+            var p = path[i];
+            bool Good(Vec3 q, int middle = 8, int top = 6) => Within(lo, hi, q, top == 0) && Enclosed(solid, lo, q, middle, top) && Hidden(solid, lo, q, pickup);
+            if (Good(p, 8, rim)) continue;
+            bool Apart(Vec3 q, double gap) => path.Take(holds).Where((_, j) => j != i).All(o => (o - q).Length >= gap);
+            bool Fits(Vec3 q, int r) => Clear(solid, r, (int)((q.X - lo.X) / Cell), (int)((q.Y - lo.Y) / Cell), (int)((q.Z - lo.Z) / Cell));
+            var all = new List<Vec3>();
+            for (double x = lo.X + BallRadius; x <= hi.X - BallRadius; x += Cell) for (double y = lo.Y + BallRadius; y <= hi.Y - BallRadius; y += Cell) for (double z = lo.Z + BallRadius; z <= hi.Z - BallRadius; z += Cell) all.Add(new(x, y, z));
+            all = all.OrderBy(q => (q - p).Length).ToList();
+            Vec3? to = null;
+            // well inside first, with parts nearly all around it: a place that only just counts can still show, such as on the floor under an intake
+            foreach (var (middle, top) in new[] { (13, 12), (8, 6) })
+            {
+                for (int r = 3; r >= 1 && to == null && i == 0; r--) // the next shot stays under its shooter if it can
+                    for (double y = Math.Min(p.Y, hi.Y - BallRadius); y >= lo.Y + BallRadius && to == null; y -= 5)
+                        if (p with { Y = y } is var q && Fits(q, r) && Apart(q, 2 * BallRadius) && Good(q, middle, top)) to = q;
+                for (int r = 3; r >= 2 && to == null; r--)
+                    foreach (var q in all) if (Apart(q, 2 * BallRadius) && Fits(q, r) && Good(q, middle, top)) { to = q; break; }
+            }
+            // a crowded robot: in among the parts, then closer to the other pieces
+            foreach (double gap in new[] { 2.0 * BallRadius, BallRadius, 0 })
+                if (to == null) foreach (var q in all) if (Apart(q, gap) && Good(q)) { to = q; break; }
+            // nothing hides it anywhere: where the most parts are around it
+            to ??= all.Select(q => (q, n: Around(solid, lo, q))).OrderByDescending(x => x.n).Select(x => (Vec3?)x.q).FirstOrDefault();
+            if (to is { } t) path[i] = t;
+        }
+        return Enumerable.Range(0, holds).Where(i => !Within(lo, hi, path[i], rim == 0) || !Enclosed(solid, lo, path[i], 8, rim) || !Hidden(solid, lo, path[i], pickup)).Select(i => i + 1).ToList();
     }
 
     static bool Clear(bool[,,] solid, int r, int ix, int iy, int iz)
@@ -233,6 +330,7 @@ public static class HoldPath
         string side = Math.Abs(dz) >= Math.Abs(dx) ? (dz >= 0 ? "front" : "back") : (dx >= 0 ? "left" : "right");
         int holds = int.TryParse(box["store"]!.GetAttribute("limit"), out var h) ? h : 1;
         var path = Make(tri, lo, hi, side, holds, out var found);
+        var open = KeepInside(tri, lo, hi, path, holds, side);
         box["store"]!.SetAttribute("hold_path", Text(path));
         if (!box["intake"]!.HasAttribute("pieces"))
         {
@@ -244,6 +342,6 @@ public static class HoldPath
         foreach (var file in files)
         using (var w = XmlWriter.Create(file, new XmlWriterSettings { Encoding = new System.Text.UTF8Encoding(false), NewLineHandling = NewLineHandling.None }))
             doc.Save(w);
-        return $"{(found ? "Found a clear channel" : "Found no clear channel, so used the robot's middle")} at x {path[0].X:0}, z {path[0].Z:0} mm (left, front), top {path[0].Y:0} mm; {holds} pieces, picked up at the {side}, {path.Count} points.";
+        return $"{(found ? "Found a clear channel" : "Found no clear channel, so used the robot's middle")} at x {path[0].X:0}, z {path[0].Z:0} mm (left, front), top {path[0].Y:0} mm; {holds} pieces, picked up at the {side}, {path.Count} points.{(open.Count > 0 ? $" Nothing on the robot hides piece {string.Join(" and ", open)}." : "")}";
     }
 }
