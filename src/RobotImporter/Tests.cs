@@ -64,7 +64,7 @@ public sealed class RobotTests
                 : m.FoundSpace ? "in the open space between the intake and the shooter"
                 : "I couldn't find an open space or channel for held pieces, so they sit in a line through the robot's middle and may show inside solid parts";
             string where = string.Join(";", hp.Take(cfg.Mechanisms.Holds).Select(q => $"{q.Z:0},{q.X:0},{q.Y:0}"));
-            Add("Pick up / shoot", HeldName, !inside ? Verdict.Fail : line ? Verdict.Warn : Verdict.Pass, $"{how}. Places now (forward,left,up mm): {where}. To move them, run again with --held \"{where}\" and your own numbers");
+            Add("Pick up / shoot", HeldName, !inside ? Verdict.Fail : line || m.InTheOpen.Count > 0 ? Verdict.Warn : Verdict.Pass, $"{how}.{(m.InTheOpen.Count > 0 ? $" Piece {string.Join(" and ", m.InTheOpen)} may show outside the robot: I found no open space inside for it." : "")} Places now (forward,left,up mm): {where}. To move them, run again with --held \"{where}\" and your own numbers");
         }
         if (cfg.Mechanisms.Holds < 1 || cfg.Mechanisms.Holds > 4)
             Add("Pick up / shoot", "Pieces held", Verdict.Warn, $"holds is {cfg.Mechanisms.Holds}, but a robot may hold 1 to 4 pieces; I used {m.Pollen + m.Nectar}");

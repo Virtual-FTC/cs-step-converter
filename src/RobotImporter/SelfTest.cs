@@ -218,6 +218,17 @@ public static class SelfTest
             return x.Mech!.PocketsAre == "" ? "" : string.Join(";", x.Mech.HoldPath.Select(p => $"{Math.Round(p.X)} {Math.Round(p.Z)}"));
         }
         string inTray = Held(trayCad, "catapult"), inWheel = Held(wheelCad, "flywheel");
+        // a box with no lid, 200 mm high, next to a low plate and a thin post: a piece over the box or on the plate is out in the open
+        List<Vec3> Kept(out List<int> open, params Vec3[] at)
+        {
+            var tub = new List<Vec3>();
+            foreach (var (a, b) in new (Vec3, Vec3)[] { (new(-150, 0, -200), new(150, 5, 200)), (new(-150, 0, -200), new(-145, 200, 60)), (new(145, 0, -200), new(150, 200, 60)), (new(-150, 0, -200), new(150, 200, -195)), (new(-150, 0, 55), new(150, 200, 60)), (new(-3, 0, -140), new(3, 400, -134)) })
+                tub.AddRange(Box(a, b).V);
+            var path = at.ToList();
+            open = HoldPath.KeepInside(tub, new(-150, 0, -200), new(150, 400, 200), path, path.Count, "front");
+            return path;
+        }
+        var keptIn = Kept(out var keptOpen, new(60, 340, -60), new(-60, 45, 0), new(0, 45, 150));
         // a hood: a thin plate that stands up, then leans along +X or -X (robot frame)
         List<Vec3> HoodPlate(int lean)
         {
@@ -315,6 +326,8 @@ public static class SelfTest
             ("the front: a row of small wheels shows it when no name does, and without one it is a guess that warns", Front(1) is "+Y True" && Front(-1) is "-Y True" && Front(0) is "+Y False" && Front(2) is "+Y False" && Front(0, "+Y") is "+Y True" && Front(0, "-Y") is "-Y True"),
             ("the way it shoots: a hood makes it sure, and without one it is a guess that asks or warns", Way(true) is "back True" && Way(false) is "left False" && Way(false, "2") is "back True" && Way(false, null, "right") is "right True"),
             ("held pieces: with no channel they sit in the hopper, all of them apart", hopper.FoundSpace && !hopper.FoundChannel && hopper.HoldPath.Count == 4 && hopper.HoldPath.All(p => Math.Abs(p.X) < 95 && Math.Abs(p.Z) < 95 && p.Y > 135) && Enumerable.Range(0, 4).All(i => Enumerable.Range(0, i).All(j => (hopper.HoldPath[i] - hopper.HoldPath[j]).Length >= 71.9))),
+            ("held pieces: one out in the open moves inside, straight down if it can, and the others stay", keptOpen.Count == 0 && keptIn[0] is { X: 60, Z: -60, Y: > 35 and < 190 } && keptIn[1] == new Vec3(-60, 45, 0)
+                && keptIn[2] is { Z: < 30, Y: < 180 } && Enumerable.Range(0, 3).All(i => Enumerable.Range(0, i).All(j => (keptIn[i] - keptIn[j]).Length >= 71.9))),
             ("held pieces: the team's own places are used, and wrong ones are refused", PlanOf("single", "front", m => m.HeldMm = Questions.Held("60,10,130;0,0,130;-60,0,130;-120,0,130")) is { OwnPlaces: true, Problems.Count: 0 } ow && (ow.HoldPath[0] - new Vec3(10, 130, 60)).Length < 0.01
                 && PlanOf("single", "front", m => m.HeldMm = Questions.Held("60,10,130")).Problems.Count == 1 && Flags("held", "1,2") is "refused" && Questions.Held("auto") is null),
             ("a carousel holds one piece in each pocket, between its walls", inWheel.Split(';') is { Length: 4 } ws4 && ws4.Select(t => t.Split(' ').Select(int.Parse).ToArray()).All(c => Math.Abs(c[0]) is > 35 and < 70 && Math.Abs(c[1]) is > 35 and < 70) && Held(wheelCad, "flywheel", "dual") == ""),
